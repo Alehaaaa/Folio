@@ -1018,6 +1018,19 @@ final class HardcoverClient {
                 """, ["q": typed, "titles": Self.titleSpellings(typed)])
                 docs = Self.hits(d["search"]["results"])
                 editionRows = d["editions"].array
+                // Typed without accents ("se lo que estas pensando"), the exact-title
+                // editions filter misses "Sé lo que estás pensando", and only Hardcover's
+                // separate, unread translation record is left. The search does find that
+                // spelling, so the editions are asked for again under it.
+                let spelled = Self.accentedSpellings(typed, docs: docs, besides: Self.titleSpellings(typed))
+                if !spelled.isEmpty, let more = try? await query("""
+                    query SearchEditions($titles: [String!]) {
+                      editions(where: {title: {_in: $titles}, book: {users_count: {_gt: 0}}}, order_by: {users_count: desc}, limit: 15) { id title image { url } book { users_count \(Self.bookFields) } }
+                    }
+                    """, ["titles": spelled]) {
+                    let known = Set(editionRows.compactMap { $0["id"].int })
+                    editionRows += more["editions"].array.filter { !known.contains($0["id"].int ?? -1) }
+                }
             } catch let error as HCError where error.rateLimited || error.transient {
                 throw error
             } catch is CancellationError {
@@ -1100,6 +1113,21 @@ final class HardcoverClient {
         var out: [String] = []
         for t in [typed, sentence, lowerSentence, titled] where !out.contains(t) { out.append(t) }
         return out
+    }
+
+    /// Titles in the search results that are the typed title once accents and
+    /// case are ignored, spelled as catalogued, and not already asked for.
+    static func accentedSpellings(_ typed: String, docs: [JSON], besides asked: [String]) -> [String] {
+        let wanted = BookAutoMatch.words(typed)
+        guard !wanted.isEmpty else { return [] }
+        var out: [String] = []
+        for doc in docs {
+            let titles = [doc["title"].string].compactMap { $0 } + doc["alternative_titles"].array.compactMap(\.string)
+            for title in titles where BookAutoMatch.words(title) == wanted && !asked.contains(title) && !out.contains(title) {
+                out.append(title)
+            }
+        }
+        return Array(out.prefix(6))
     }
 
     private static func hits(_ raw: JSON) -> [JSON] {
