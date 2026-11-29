@@ -767,9 +767,9 @@ struct FolioMobileBookDetail: View {
                 HStack(spacing: 10) {
                     statusMenu
                     Spacer(minLength: 8)
-                    progressLabel
+                    if !markedRead { progressLabel }
                 }
-                progressSlider
+                if !markedRead { progressSlider }
                 if currentStatus != nil {
                     Divider()
                     HStack {
@@ -850,6 +850,11 @@ struct FolioMobileBookDetail: View {
         .folioGlassPill(prominent: currentStatus == nil)
         .disabled(busy)
         .accessibilityLabel("Reading status, \(currentStatus?.label ?? "none")")
+    }
+
+    /// A book marked read shows no progress: the shelf says it all.
+    private var markedRead: Bool {
+        currentStatus == .read || local?.status == .finished
     }
 
     /// Books outside the library track pages on Hardcover while being read.

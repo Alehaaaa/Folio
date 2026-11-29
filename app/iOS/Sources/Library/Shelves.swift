@@ -226,7 +226,7 @@ struct FolioMobileShelvesView: View {
                                         }
                                     }
                                     .font(.caption2).foregroundStyle(FolioTheme.muted)
-                                    if let ub = entry.hardcover, let pages = ub.book.pages,
+                                    if let ub = entry.hardcover, ub.status != .read, let pages = ub.book.pages,
                                        let read = ub.progressPages, pages > 0 {
                                         ProgressView(value: Double(read), total: Double(pages))
                                     }

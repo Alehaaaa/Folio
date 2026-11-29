@@ -333,11 +333,13 @@ struct DownloadingView: View {
                             Label(book.status == .finished ? "Finished" : book.lastOpenedAt == nil ? "Not started" : "Reading progress", systemImage: "book.pages")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            ProgressView(value: min(1, max(0, book.progress)))
-                                .frame(maxWidth: 170)
-                            Text(book.progressLabel)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                            if book.status != .finished {
+                                ProgressView(value: min(1, max(0, book.progress)))
+                                    .frame(maxWidth: 170)
+                                Text(book.progressLabel)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
 

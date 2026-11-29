@@ -33,7 +33,7 @@ enum FolioWidgetBridge {
         func book(_ value: LocalBook) -> FolioWidgetBook {
             FolioWidgetBook(
                 id: "local-\(value.id.uuidString)", title: value.title, author: value.author,
-                progress: value.progress > 0.001 ? min(1, value.progress) : nil,
+                progress: value.status != .finished && value.progress > 0.001 ? min(1, value.progress) : nil,
                 coverName: value.coverFileName,
                 deepLink: "folio-reader://read/\(value.id.uuidString)"
             )
@@ -100,7 +100,7 @@ enum FolioWidgetBridge {
 
             for ub in hardcoverBooks[status] ?? [] {
                 guard remember(id: ub.book.id, title: ub.book.title, author: ub.book.authors) else { continue }
-                let fraction: Double? = if let pages = ub.book.pages, pages > 0, let progress = ub.progressPages {
+                let fraction: Double? = if ub.status != .read, let pages = ub.book.pages, pages > 0, let progress = ub.progressPages {
                     min(1, Double(progress) / Double(pages))
                 } else { nil }
                 books.append(FolioWidgetBook(id: "hardcover-\(ub.book.id)", title: ub.book.title, author: ub.book.authors,
