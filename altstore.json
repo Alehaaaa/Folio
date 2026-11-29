@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.142",
+          "buildVersion": "143",
+          "date": "2026-11-29",
+          "localizedDescription": "Bump Folio iOS to 1.0.142 with a regenerated project",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.142-143/Folio-1.0.142-143.ipa",
+          "size": 6805997,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.139",
           "buildVersion": "140",
           "date": "2026-11-27",
