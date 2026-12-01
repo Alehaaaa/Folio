@@ -68,6 +68,12 @@ struct CloudSyncMeta: Codable, Equatable {
     /// on its device, since images don't fit in the shared document.
     var cover: String?
     var editedAt: Date
+    /// The Hardcover book and edition chosen by hand (or unlinked), since 1.0.146.
+    var hardcoverBookID: Int? = nil
+    var hardcoverEditionID: Int? = nil
+    var unlinked: Bool? = nil
+    /// The details were written into the EPUB itself, so other devices write them into theirs.
+    var inFile: Bool? = nil
 }
 
 /// One whole setting kept in step between devices (your ratings, followed
@@ -233,6 +239,12 @@ struct CloudSyncState: Codable {
     var wants: Set<String>? = nil
     /// Files this device put in the store for others, by sync name.
     var offers: [String: CloudSyncFile]? = nil
+    /// When each want was first asked, so a book nobody sends comes from the sources instead.
+    var wantSince: [String: Date]? = nil
+    /// Sync names already asked of the download sources, which aren't asked twice.
+    var sourceTried: Set<String>? = nil
+    /// Pictures picked from Files (covers of books you don't own) already in the store.
+    var sentPictures: Set<String>? = nil
 }
 
 // MARK: - Merging (pure, so checks can run it without the app)
@@ -336,6 +348,30 @@ enum CloudSyncMerge {
         for record in all where !record.keys.isEmpty && !record.keys.contains(where: seen.contains) {
             out.append(record)
             seen.formUnion(record.keys)
+        }
+        return out
+    }
+
+    /// Wanted books to get from the download sources instead: the devices
+    /// that have one can't send it (chunks 0), or nobody sent it in `patience`.
+    /// Only EPUBs, since other files are usually the reader's own.
+    static func fallbacks(
+        wants: Set<String>,
+        since: [String: Date],
+        tried: Set<String>,
+        peers: [CloudSyncDeviceDoc],
+        now: Date,
+        patience: TimeInterval = 6 * 3600
+    ) -> [CloudSyncRecord] {
+        var out: [CloudSyncRecord] = []
+        for name in wants.sorted() where !tried.contains(name) {
+            guard let record = peers.flatMap(\.books).first(where: { $0.keys.contains(name) }),
+                  (record.format ?? "epub") == "epub" else { continue }
+            let offers = peers.compactMap { $0.files?[name] }
+            if offers.contains(where: { $0.chunks > 0 }) { continue }
+            let refused = !offers.isEmpty
+            let waited = now.timeIntervalSince(since[name] ?? now) >= patience
+            if refused || waited { out.append(record) }
         }
         return out
     }

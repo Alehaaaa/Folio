@@ -97,6 +97,8 @@ struct FolioMobileHardcoverLinkSheet: View {
             $0.hardcoverPages = remote.pages
             $0.hardcoverSlug = remote.slug
             $0.hardcoverAutoLinkChecked = true
+            $0.hardcoverManuallyUnlinked = nil
+            $0.metaEditedAt = Date()
         }
         if let status = store.book(bookID)?.status.hardcover {
             Task { await hardcover.setStatus(bookID: remote.id, status: status) }

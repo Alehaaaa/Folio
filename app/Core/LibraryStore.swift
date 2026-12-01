@@ -543,7 +543,27 @@ final class LibraryStore {
             book.hardcoverPages = enrichedDetails.pages
             book.hardcoverSlug = enrichedDetails.slug
             book.hardcoverAutoLinkChecked = true
+            book.hardcoverManuallyUnlinked = nil
+            if let editionID = edition?.id { book.hardcoverEditionID = editionID }
+            // Chosen by hand: Folio Sync takes these details, written into the file, to the other devices.
+            book.metaEditedAt = Date()
+            book.metaInFile = true
+            if let url = enrichedDetails.imageURL, url.scheme == "https" { book.coverSourceURL = url.absoluteString }
         }
+    }
+
+    /// Writes the book's current details (and a cover, when given) into its
+    /// EPUB, for edits that arrived from another device. Only the cover file
+    /// name changes in the library.
+    func writeDetailsIntoFile(_ id: UUID, coverPNG: Data?) async throws {
+        guard let b = book(id), b.format == .epub else { return }
+        let details = HCBook(id: b.hardcoverBookID ?? 0, title: b.title, authors: b.author, imageURL: nil,
+                             year: b.publishedYear, pages: b.hardcoverPages, rating: nil, ratingsCount: nil,
+                             description: b.summary, slug: nil)
+        let extras = EPUBMetadataExtras(publisher: b.publisher, language: b.language, series: b.series,
+                                        seriesIndex: b.seriesIndex, replaceYear: true)
+        let updated = try await rewriteEPUB(id, expectedFile: b.fileName, details: details, coverPNG: coverPNG, extras: extras)
+        if let cover = updated.coverFile { update(id) { $0.coverFileName = cover } }
     }
 
     /// The fields chosen in the metadata editor.
@@ -606,6 +626,7 @@ final class LibraryStore {
             }
             b.genres = choice.genres?.isEmpty == false ? choice.genres : nil
             b.metaEditedAt = Date()
+            b.metaInFile = writeFile && original.format == .epub
         }
     }
 

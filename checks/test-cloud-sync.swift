@@ -145,5 +145,36 @@ check(pieces.count == 3 && pieces.allSatisfy { $0.count < 200_000 }, "a 300 KB f
 check((try? CloudSyncBox.join(pieces, code: "ABCDEFGHJKLMNPQR")) == payload, "the pieces join back to the same file")
 check((try? CloudSyncBox.join(pieces, code: "ZZZZZZZZZZZZZZZZ")) == nil, "another sync code can't open them")
 
+// Missing books: the very same file first, the download sources only as a fallback.
+var epubRec = rec(["t:wanted"], progress: 0); epubRec.format = "epub"
+var pdfRec = rec(["t:mine.pdf"], progress: 0); pdfRec.format = "pdf"
+let holder = CloudSyncDeviceDoc(deviceName: "Mac", platform: "mac", savedAt: later, books: [epubRec, pdfRec])
+let asked: Set<String> = ["t:wanted", "t:mine.pdf"]
+check(CloudSyncMerge.fallbacks(wants: asked, since: ["t:wanted": t0, "t:mine.pdf": t0], tried: [], peers: [holder], now: t0.addingTimeInterval(60)).isEmpty,
+      "a wanted book waits for the device that has it")
+check(CloudSyncMerge.fallbacks(wants: asked, since: ["t:wanted": t0, "t:mine.pdf": t0], tried: [], peers: [holder], now: t0.addingTimeInterval(7 * 3600)).map(\.keys) == [["t:wanted"]],
+      "an EPUB nobody sends for hours comes from the sources, a PDF never does")
+var refusing = holder
+refusing.files = ["t:wanted": CloudSyncFile(chunks: 0, size: 0, sha: "", fileName: "big.epub", offeredAt: later)]
+check(CloudSyncMerge.fallbacks(wants: asked, since: ["t:wanted": t0], tried: [], peers: [refusing], now: t0.addingTimeInterval(60)).map(\.keys) == [["t:wanted"]],
+      "a file the other device can't send comes from the sources at once")
+var sending = holder
+sending.files = ["t:wanted": CloudSyncFile(chunks: 2, size: 200_000, sha: "x", fileName: "b.epub", offeredAt: later)]
+check(CloudSyncMerge.fallbacks(wants: asked, since: ["t:wanted": t0], tried: [], peers: [refusing, sending], now: t0.addingTimeInterval(7 * 3600)).isEmpty,
+      "a file being sent is never downloaded too")
+check(CloudSyncMerge.fallbacks(wants: asked, since: ["t:wanted": t0], tried: ["t:wanted"], peers: [refusing], now: t0.addingTimeInterval(60)).isEmpty,
+      "the sources are asked once")
+
+// Hand-set Hardcover links and details written into the file travel with the details.
+var linked = edited("Linked", at: later)
+linked.hardcoverBookID = 42; linked.hardcoverEditionID = 7; linked.inFile = true
+let linkedBack = try! JSONDecoder.folioSync.decode(CloudSyncMeta.self, from: JSONEncoder.folioSync.encode(linked))
+check(linkedBack.hardcoverBookID == 42 && linkedBack.hardcoverEditionID == 7 && linkedBack.inFile == true && linkedBack.unlinked == nil,
+      "the Hardcover link and written-into-file mark survive JSON")
+let oldMeta = try! JSONDecoder.folioSync.decode(CloudSyncMeta.self, from: Data(#"{"title":"T","author":"A","editedAt":0}"#.utf8))
+check(oldMeta.hardcoverBookID == nil && oldMeta.inFile == nil, "details from older versions still open")
+let oldState = try! JSONDecoder.folioSync.decode(CloudSyncState.self, from: Data(#"{"deviceID":"d","stamps":[]}"#.utf8))
+check(oldState.wantSince == nil && oldState.sentPictures == nil, "saved state from older versions still loads")
+
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("All merge checks passed")

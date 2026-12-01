@@ -217,12 +217,23 @@ final class FolioBookOverrides {
     }
 
     /// Folio Sync: your edits to books outside the library, as one JSON value.
-    var syncJSON: String? { FolioSyncedJSON.encode(items) }
+    /// Covers picked from Files go out under an address every device shares.
+    var syncJSON: String? {
+        FolioSyncedJSON.encode(items.mapValues { o in
+            var o = o
+            o.coverURL = o.coverURL.map(FolioCloudSync.sharedPictureURL)
+            return o
+        })
+    }
 
     /// Takes another device's edits.
     func adoptSynced(_ json: String) {
         guard let theirs: [Int: FolioBookOverride] = FolioSyncedJSON.decode(json) else { return }
-        items = theirs
+        items = theirs.mapValues { o in
+            var o = o
+            o.coverURL = o.coverURL.map(FolioCloudSync.localPictureURL)
+            return o
+        }
         if let data = try? JSONEncoder().encode(items) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
         }

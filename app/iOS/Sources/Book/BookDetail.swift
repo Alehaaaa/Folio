@@ -1318,6 +1318,7 @@ struct FolioMobileBookDetail: View {
             $0.hardcoverSlug = nil
             $0.hardcoverAutoLinkChecked = true
             $0.hardcoverManuallyUnlinked = true
+            $0.metaEditedAt = Date()
         }
         resolvedID = nil
         remoteDetails = nil

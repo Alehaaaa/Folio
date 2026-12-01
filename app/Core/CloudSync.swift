@@ -46,8 +46,8 @@ final class FolioCloudSync {
     private static let codeKey = "folio.cloudSync.code"
     private static let fetchKey = "folio.cloudSync.fetchBooks"
 
-    /// Books added on another device are downloaded here too, from the same
-    /// download sources, since the files themselves are too large to sync.
+    /// Books added on another device come here too: the same file, sent by
+    /// that device, or from the download sources when it can't send it.
     var fetchBooks: Bool {
         didSet {
             UserDefaults.standard.set(fetchBooks, forKey: Self.fetchKey)
@@ -227,6 +227,7 @@ final class FolioCloudSync {
                 applied += 1
             }
             lastApplied = applied
+            await syncPictures(in: values.values.map(\.json), code: code)
 
             let mine = CloudSyncDeviceDoc(
                 deviceName: Self.deviceName,
@@ -315,39 +316,59 @@ final class FolioCloudSync {
         if changed { store.save() }
     }
 
-    /// Asks the download queue for EPUBs other devices have and this one
-    /// doesn't. Each book is asked for once: a failed download stays in
-    /// Downloads to retry by hand, and a book removed here isn't fetched back.
+    /// Books other devices have and this one doesn't come as the very same
+    /// file, sent by a device that has it, so edits written into it and its
+    /// cover come too. Each book is asked for once: a book removed here isn't
+    /// fetched back.
     private func fetchMissing(from peers: [CloudSyncDeviceDoc], store: LibraryStore) -> Int {
         guard fetchBooks else { return 0 }
         let localKeys = Set(store.books.flatMap(Self.keys))
         var skip = state.skipKeys ?? []
-        var jobs = state.fetchJobs ?? [:]
+        var wants = state.wants ?? []
+        var since = state.wantSince ?? [:]
+        let now = Date()
         var count = 0
         for r in CloudSyncMerge.missing(localKeys: localKeys, peers: peers, skipping: skip) {
             skip.formUnion(r.keys)
-            // PDFs and other files are usually the reader's own: no source has them.
             guard let name = r.keys.first(where: { $0.hasPrefix("t:") }) else { continue }
-            // Other files are usually the reader's own, which no source has:
-            // ask the device that has it for the file itself.
-            guard (r.format ?? "epub") == "epub" else {
-                var wants = state.wants ?? []
-                wants.insert(name)
-                state.wants = wants
-                continue
-            }
+            wants.insert(name)
+            if since[name] == nil { since[name] = now }
+            count += 1
+        }
+        // Wants met some other way, or for books no device has any more.
+        let offered = Set(peers.flatMap(\.books).flatMap(\.keys))
+        wants = wants.filter { !localKeys.contains($0) && offered.contains($0) }
+        since = since.filter { wants.contains($0.key) }
+        state.skipKeys = skip
+        state.wants = wants
+        state.wantSince = since
+        if count > 0 { FolioLog.log("Folio Sync: asking other devices for \(count) book(s)", "sync") }
+        return count + fallBackToSources(peers)
+    }
+
+    /// EPUBs no device can send (too large, or the file is gone), or that
+    /// nobody sent for hours (the other device stays closed), come from the
+    /// download sources instead.
+    private func fallBackToSources(_ peers: [CloudSyncDeviceDoc]) -> Int {
+        let picks = CloudSyncMerge.fallbacks(wants: state.wants ?? [], since: state.wantSince ?? [:],
+                                             tried: state.sourceTried ?? [], peers: peers, now: Date())
+        guard !picks.isEmpty else { return 0 }
+        var tried = state.sourceTried ?? []
+        var jobs = state.fetchJobs ?? [:]
+        for r in picks {
+            guard let name = r.keys.first(where: { $0.hasPrefix("t:") }) else { continue }
+            tried.insert(name)
             let hc = r.keys.lazy.compactMap { $0.hasPrefix("hc:") ? Int($0.dropFirst(3)) : nil }.first
             let job = DownloadQueue.shared.enqueue(
                 title: r.title, author: r.author, hardcoverBookID: hc,
                 expectedLanguage: r.language ?? r.meta?.language
             )
             jobs[job] = name
-            count += 1
         }
-        state.skipKeys = skip
+        state.sourceTried = tried
         state.fetchJobs = jobs
-        if count > 0 { FolioLog.log("Folio Sync: downloading \(count) book(s) from other devices", "sync") }
-        return count
+        FolioLog.log("Folio Sync: downloading \(picks.count) book(s) no device could send", "sync")
+        return picks.count
     }
 
     /// A book fetched for another device takes that device's sync name, so its
@@ -355,6 +376,8 @@ final class FolioCloudSync {
     private func fetched(job: UUID, book: UUID) {
         guard let name = state.fetchJobs?[job] else { return }
         state.fetchJobs?[job] = nil
+        state.wants?.remove(name)
+        state.wantSince?[name] = nil
         let store = LibraryStore.shared
         if let b = store.book(book), !Self.keys(b).contains(name) {
             store.update(book) { $0.syncKey = name }
@@ -363,15 +386,12 @@ final class FolioCloudSync {
         requestSync(after: 1)
     }
 
-    /// No source had it: ask the device that has the book for its file.
+    /// No source had it: the download stays in Downloads to retry by hand,
+    /// and the want stays, in case a device can send the file later.
     private func fetchFailed(job: UUID) {
-        guard let name = state.fetchJobs?[job] else { return }
+        guard state.fetchJobs?[job] != nil else { return }
         state.fetchJobs?[job] = nil
-        var wants = state.wants ?? []
-        wants.insert(name)
-        state.wants = wants
         saveState()
-        requestSync(after: 1)
     }
 
     /// A book removed here is removed on the other devices too, unless one
@@ -412,11 +432,15 @@ final class FolioCloudSync {
 
     // MARK: Files between devices
 
-    /// Files larger than this stay on their device.
+    /// Files larger than this stay on their device: the other device gets
+    /// the book from the download sources instead.
     static let largestSharedFile = 40 * 1024 * 1024
+    /// How much one round sends, so each sync stays short; the rest follows next round.
+    static let sendPerRound = 8 * 1024 * 1024
 
     /// Puts the file of each book another device asked for in the store, and
-    /// clears files nobody waits for any more.
+    /// clears files nobody waits for any more. A file that can't be sent is
+    /// offered with no chunks, so the other device downloads it instead.
     private func offerWantedFiles(_ peers: [CloudSyncDeviceDoc], store: LibraryStore, code: String) async {
         let wanted = Set(peers.flatMap { $0.wants ?? [] })
         var offers = state.offers ?? [:]
@@ -426,24 +450,30 @@ final class FolioCloudSync {
             }
             offers[name] = nil
         }
-        for name in wanted.sorted() where offers[name] == nil {
+        var sent = 0
+        for name in wanted.sorted() where offers[name] == nil && sent < Self.sendPerRound {
             guard let book = store.books.first(where: { Self.keys($0).contains(name) }) else { continue }
             let file = store.fileURL(book)
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory), !isDirectory.boolValue,
                   let data = try? Data(contentsOf: file), data.count <= Self.largestSharedFile,
-                  let chunks = try? CloudSyncBox.chunks(of: data, code: code) else { continue }
+                  let chunks = try? CloudSyncBox.chunks(of: data, code: code) else {
+                offers[name] = CloudSyncFile(chunks: 0, size: 0, sha: "", fileName: file.lastPathComponent,
+                                             offeredAt: CloudSyncMerge.wire(Date()))
+                continue
+            }
             do {
                 for (i, chunk) in chunks.enumerated() {
                     try await Self.putText(chunk, slot: CloudSyncBox.fileSlot(code: code, name: name, index: i))
                 }
                 offers[name] = CloudSyncFile(chunks: chunks.count, size: data.count, sha: CloudSyncBox.sha(data),
                                              fileName: file.lastPathComponent, offeredAt: CloudSyncMerge.wire(Date()))
+                sent += data.count
                 FolioLog.log("Folio Sync: sent \(book.title) for another device", "sync")
             } catch {
                 FolioLog.log("Folio Sync: couldn't send \(book.title): \(error.localizedDescription)", "sync")
+                break
             }
-            break // One file a round keeps each sync short.
         }
         state.offers = offers
     }
@@ -452,7 +482,7 @@ final class FolioCloudSync {
     private func takeOfferedFiles(_ peers: [CloudSyncDeviceDoc], store: LibraryStore, code: String) async {
         guard var wants = state.wants, !wants.isEmpty else { return }
         for name in wants.sorted() {
-            guard let offer = peers.lazy.compactMap({ $0.files?[name] }).first else { continue }
+            guard let offer = peers.lazy.compactMap({ $0.files?[name] }).first(where: { $0.chunks > 0 }) else { continue }
             if store.books.contains(where: { Self.keys($0).contains(name) }) { wants.remove(name); continue }
             do {
                 var chunks: [String] = []
@@ -469,6 +499,7 @@ final class FolioCloudSync {
                 let id = try await store.importBook(file)
                 if let b = store.book(id), !Self.keys(b).contains(name) { store.update(id) { $0.syncKey = name } }
                 wants.remove(name)
+                state.wantSince?[name] = nil
                 var skip = state.skipKeys ?? []
                 skip.insert(name)
                 state.skipKeys = skip
@@ -500,11 +531,80 @@ final class FolioCloudSync {
         }
     }
 
+    // MARK: Pictures picked from Files
+
+    /// Covers picked from Files for books you don't own live here, named by a
+    /// fresh UUID, and travel in synced settings as `folio-picture:<name>`.
+    nonisolated static var pickedCoversDir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("folio-picked-covers", isDirectory: true)
+    }
+    nonisolated static let pictureScheme = "folio-picture:"
+
+    /// The address a picked picture goes out under: the same on every device.
+    nonisolated static func sharedPictureURL(_ url: URL) -> URL {
+        guard url.isFileURL, url.deletingLastPathComponent().standardizedFileURL.path == pickedCoversDir.standardizedFileURL.path
+        else { return url }
+        return URL(string: pictureScheme + url.lastPathComponent) ?? url
+    }
+
+    /// The picture's file on this device, for an address from another device.
+    nonisolated static func localPictureURL(_ url: URL) -> URL {
+        let text = url.absoluteString
+        guard text.hasPrefix(pictureScheme) else { return url }
+        let name = String(text.dropFirst(pictureScheme.count))
+        guard !name.isEmpty, !name.contains("/"), !name.hasPrefix(".") else { return url }
+        return pickedCoversDir.appendingPathComponent(name)
+    }
+
+    nonisolated static func pictureNames(in json: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: "folio-picture:([A-Za-z0-9_-][A-Za-z0-9._-]*)") else { return [] }
+        let range = NSRange(json.startIndex..., in: json)
+        return regex.matches(in: json, range: range).compactMap { m in
+            Range(m.range(at: 1), in: json).map { String(json[$0]) }
+        }
+    }
+
+    /// Sends this device's picked pictures that synced settings point at, and
+    /// fetches the ones other devices picked.
+    private func syncPictures(in jsons: [String], code: String) async {
+        let names = Set(jsons.flatMap(Self.pictureNames))
+        guard !names.isEmpty || state.sentPictures?.isEmpty == false else { return }
+        let fm = FileManager.default
+        let dir = Self.pickedCoversDir
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var sent = state.sentPictures ?? []
+        var fetched = 0
+        for name in names.sorted() {
+            let file = dir.appendingPathComponent(name)
+            let slot = CloudSyncBox.coverSlot(code: code, id: Self.pictureScheme + name)
+            if fm.fileExists(atPath: file.path) {
+                guard !sent.contains(name), let jpeg = FolioCoverThumbnail.jpeg(file, maxPixels: 1200, quality: 0.8),
+                      let sealed = try? CloudSyncBox.sealData(jpeg, code: code) else { continue }
+                do {
+                    try await Self.putText(sealed, slot: slot)
+                    sent.insert(name)
+                } catch {
+                    FolioLog.log("Folio Sync: couldn't send a picked cover: \(error.localizedDescription)", "sync")
+                }
+            } else if fetched < 6 {
+                fetched += 1
+                guard let text = try? await Self.getText(slot: slot),
+                      let image = try? CloudSyncBox.openData(text, code: code), !image.isEmpty,
+                      (try? image.write(to: file, options: .atomic)) != nil else { continue }
+                sent.insert(name)
+            }
+        }
+        state.sentPictures = sent.intersection(names)
+    }
+
     static let coverScheme = "folio-cover:"
     static let pendingCover = "folio-cover:pending"
 
 
-    /// Takes details edited on another device. The file itself isn't rewritten.
+    /// Takes details edited on another device: the fields, the Hardcover
+    /// link, the cover and, when they were written into the EPUB there, the
+    /// same edits written into the file here.
     private func applyMeta(_ m: CloudSyncMeta, to id: UUID, store: LibraryStore) {
         guard let before = store.book(id) else { return }
         store.update(id) { b in
@@ -521,25 +621,60 @@ final class FolioCloudSync {
             b.genres = m.genres
             b.coverSourceURL = m.cover
             b.metaEditedAt = m.editedAt
+            b.metaInFile = m.inFile
+            if m.unlinked == true {
+                b.hardcoverBookID = nil
+                b.hardcoverEditionID = nil
+                b.hardcoverSlug = nil
+                b.hardcoverPages = m.pages
+                b.hardcoverManuallyUnlinked = true
+                b.hardcoverAutoLinkChecked = true
+            } else if let hc = m.hardcoverBookID {
+                if hc != b.hardcoverBookID { b.hardcoverSlug = nil }
+                b.hardcoverBookID = hc
+                b.hardcoverEditionID = m.hardcoverEditionID ?? (hc == before.hardcoverBookID ? b.hardcoverEditionID : nil)
+                b.hardcoverManuallyUnlinked = nil
+                b.hardcoverAutoLinkChecked = true
+            }
         }
-        guard let cover = m.cover, cover != before.coverSourceURL, cover != Self.pendingCover else { return }
+        let cover = m.cover.flatMap { $0 != before.coverSourceURL && $0 != Self.pendingCover ? $0 : nil }
+        let rewrite = m.inFile == true && before.format == .epub
+        guard cover != nil || rewrite else { return }
         let code = code
         Task {
-            let image: Data?
-            let ext: String
-            if cover.hasPrefix(Self.coverScheme) {
-                let slot = CloudSyncBox.coverSlot(code: code, id: String(cover.dropFirst(Self.coverScheme.count)))
-                image = try? CloudSyncBox.openData(try await Self.getText(slot: slot), code: code)
-                ext = "jpg"
-            } else if let url = URL(string: cover) {
-                image = try? await LibraryStore.downloadCoverPNG(url)
-                ext = "png"
-            } else { return }
-            guard let image, !image.isEmpty, store.book(id) != nil else { return }
-            let name = "\(id.uuidString)-meta-\(UUID().uuidString).\(ext)"
-            guard (try? image.write(to: store.coversDir.appendingPathComponent(name), options: .atomic)) != nil else { return }
+            var png: Data?
+            if let cover {
+                if cover.hasPrefix(Self.coverScheme) {
+                    let slot = CloudSyncBox.coverSlot(code: code, id: String(cover.dropFirst(Self.coverScheme.count)))
+                    if let jpeg = try? CloudSyncBox.openData(try await Self.getText(slot: slot), code: code) {
+                        png = await Self.png(fromImage: jpeg)
+                    }
+                } else if let url = URL(string: cover) {
+                    png = try? await LibraryStore.downloadCoverPNG(url)
+                }
+            }
+            guard let current = store.book(id), current.metaEditedAt == m.editedAt else { return }
+            if rewrite {
+                do {
+                    try await store.writeDetailsIntoFile(id, coverPNG: png)
+                    return
+                } catch {
+                    FolioLog.log("Folio Sync: couldn't write details into \(current.title): \(error.localizedDescription)", "sync")
+                }
+            }
+            guard let png, !png.isEmpty else { return }
+            let name = "\(id.uuidString)-meta-\(UUID().uuidString).png"
+            guard (try? png.write(to: store.coversDir.appendingPathComponent(name), options: .atomic)) != nil else { return }
             store.update(id) { $0.coverFileName = name }
         }
+    }
+
+    /// Any image as the PNG the EPUB writer takes.
+    nonisolated private static func png(fromImage data: Data) async -> Data? {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("folio-cover-\(UUID().uuidString)")
+        guard (try? data.write(to: file)) != nil else { return nil }
+        defer { try? FileManager.default.removeItem(at: file) }
+        return try? await LibraryStore.downloadCoverPNG(file)
     }
 
     // MARK: Books ↔ records
@@ -570,7 +705,10 @@ final class FolioCloudSync {
                     title: b.title, author: b.author, summary: b.summary, publisher: b.publisher,
                     language: b.language, isbn: b.isbn, series: b.series, seriesIndex: b.seriesIndex,
                     year: b.publishedYear, pages: b.hardcoverPages, genres: b.genres,
-                    cover: b.coverSourceURL, editedAt: CloudSyncMerge.wire(edited)
+                    cover: b.coverSourceURL, editedAt: CloudSyncMerge.wire(edited),
+                    hardcoverBookID: b.hardcoverBookID, hardcoverEditionID: b.hardcoverEditionID,
+                    unlinked: b.hardcoverManuallyUnlinked == true ? true : nil,
+                    inFile: b.metaInFile == true ? true : nil
                 )
             }
         )
