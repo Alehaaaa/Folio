@@ -8,7 +8,7 @@ exec > >(tee "$LOG") 2>&1
 
 print "=== macOS Debug preview $(date)"
 print "=== Log: $LOG"
-"$ROOT/build/app-build.command" macos
+"$ROOT/build/build-macos.command" macos
 
 APP="$ROOT/build/macos/Debug/Folio.app"
 BIN="$APP/Contents/MacOS/Folio"
