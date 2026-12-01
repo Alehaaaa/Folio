@@ -68,7 +68,7 @@ struct FolioListIntent: WidgetConfigurationIntent {
     @Parameter(title: "List") var list: FolioListEntity?
 
     init() {
-        list = FolioListEntity(id: "continue", name: "Continue Reading")
+        list = FolioListEntity(id: "continue", name: "Nook")
     }
 }
 

@@ -13,7 +13,7 @@ must remain reliable as Folio grows.
   `Reader`, `Theme`). The Mac compiles all of them except `excludedFromMac` in
   `Package.swift` (the iOS reader, update checker, Downloads, Find Source and
   system integration), so the Mac shows the same Home, nook, Library,
-  Discover, book, author and Settings screens, as a sidebar window.
+  Discover, book, author and Settings screens, with tabs across the top like iPad.
 - `Mac/`: the Mac-only pieces: the app entry and window root, the Downloads
   page and Find Source picker (`DownloadingView`, `FindSourceFlow`), the
   reader window, and `UIKitCompat.swift`, which maps the UIKit and iOS-only
@@ -75,7 +75,7 @@ starting to read moves an unstarted/wishlisted local book to Reading Now.
 | `iOS/Sources/Home/` | Home, the nook (bookshelf, spines, drag and drop), activity |
 | `iOS/Sources/Book/` | Book page, edit details, reviews, ratings, covers |
 | `iOS/Sources/Sync/` | Folio Sync screen, shelf services, Hardcover progress sync |
-| `Mac/FolioMacRootView.swift` | Mac window: sidebar tabs, `folio-reader://` links and global notices |
+| `Mac/FolioMacRootView.swift` | Mac window: top tabs, `folio-reader://` links and global notices |
 | `Mac/DownloadingView.swift`, `Mac/ReaderWindow.swift` | Mac queue page and reading window |
 
 Prefer a small feature file for a new subview over adding another large section

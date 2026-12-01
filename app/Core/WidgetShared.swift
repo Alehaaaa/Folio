@@ -89,7 +89,7 @@ struct FolioWidgetSnapshot: Codable {
     static let preview = FolioWidgetSnapshot(
         lists: [
             FolioWidgetList(
-                id: "continue", name: "Continue Reading", symbol: "book", count: 2,
+                id: "continue", name: "Nook", symbol: "books.vertical", count: 2,
                 books: [
                     FolioWidgetBook(id: "preview1", title: "Your next chapter", author: "Continue reading in Folio", progress: 0.42, coverName: nil, deepLink: "folio-reader://library/reading"),
                     FolioWidgetBook(id: "preview2", title: "A good book awaits", author: "Your library", progress: 0.15, coverName: nil, deepLink: "folio-reader://library/all")

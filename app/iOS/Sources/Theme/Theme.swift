@@ -146,7 +146,44 @@ extension Font {
     }
 }
 
+extension FolioTheme {
+    /// The widest a page's column grows, as on Discover. Wider windows
+    /// center it, so titles and content line up on every page.
+    static let pageWidth: CGFloat = 1120
+}
+
 extension View {
+    /// Centers a page's content in a column of `FolioTheme.pageWidth`,
+    /// the same width and side margins as Discover.
+    func folioPageColumn() -> some View {
+        frame(maxWidth: FolioTheme.pageWidth)
+            .frame(maxWidth: .infinity)
+    }
+
+    /// A Mac sheet's size, with its forms in the grouped style the main
+    /// window uses (a sheet doesn't inherit it); iPhone and iPad sheets size
+    /// themselves.
+    @ViewBuilder
+    func folioSheetSize(width: CGFloat, height: CGFloat) -> some View {
+        #if os(macOS)
+        formStyle(.grouped)
+            .frame(width: width, height: height)
+        #else
+        self
+        #endif
+    }
+
+    /// On the Mac a grouped form puts a field's label beside it; where the
+    /// section header already names the field, the field goes without.
+    @ViewBuilder
+    func folioMacLabelsHidden() -> some View {
+        #if os(macOS)
+        labelsHidden()
+        #else
+        self
+        #endif
+    }
+
     /// Paper background behind a whole screen, including List and Form.
     func folioScreen() -> some View {
         self

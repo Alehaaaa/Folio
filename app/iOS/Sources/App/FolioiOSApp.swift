@@ -69,6 +69,7 @@ struct FolioIOSApp: App {
                     FolioWidgetBridge.publish()
                     FolioSystemIntegration.update(library)
                     await FolioWidgetBridge.refreshHardcover()
+                    await library.fillInFilePages()
                 }
         }
     }

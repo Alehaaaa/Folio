@@ -117,6 +117,9 @@ struct LocalBook: Codable, Identifiable, Hashable {
     var coverFileName: String?
     var hardcoverBookID: Int?
     var hardcoverPages: Int?
+    /// Pages counted from the file itself (EPUB print pages or text length,
+    /// a PDF's pages). 0 means the file was read and gave no count.
+    var filePages: Int?
     var hardcoverSlug: String?
     var isbn: String?
     /// Library-only descriptive fields; optional for backwards-compatible saved libraries.
@@ -139,6 +142,17 @@ struct LocalBook: Codable, Identifiable, Hashable {
     var seriesChecked: Bool?
     /// Set once Hardcover was asked for the series of a linked book that had none.
     var seriesHardcoverChecked: Bool?
+
+    /// The page count to show: the file's own when it has one, otherwise
+    /// the fetched details. Hardcover progress keeps using `hardcoverPages`,
+    /// the edition Hardcover counts against.
+    var pages: Int? {
+        if let filePages, filePages > 0 { return filePages }
+        return hardcoverPages
+    }
+
+    /// The file's own page count, when it has one.
+    var filePageCount: Int? { filePages.flatMap { $0 > 0 ? $0 : nil } }
 
     var progressLabel: String {
         if status == .finished { return "Finished" }

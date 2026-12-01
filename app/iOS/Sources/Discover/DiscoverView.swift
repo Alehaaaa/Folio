@@ -49,8 +49,7 @@ struct FolioMobileDiscoverView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 30)
-            .frame(maxWidth: 1120)
-            .frame(maxWidth: .infinity)
+            .folioPageColumn()
         }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Discover")
@@ -367,8 +366,7 @@ struct FolioMobileDiscoverTopicPage: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 30)
-            .frame(maxWidth: 1120)
-            .frame(maxWidth: .infinity)
+            .folioPageColumn()
         }
         // Pinned under the title rather than scrolled with the grid: as the first row of
         // the scroll content it ended up behind the page header.

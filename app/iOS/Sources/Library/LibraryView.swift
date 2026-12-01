@@ -87,6 +87,7 @@ struct FolioMobileLibraryView: View {
             }
             .padding(.top, 12)
             .padding(.bottom, 12)
+            .folioPageColumn()
         }
         .scrollDismissesKeyboard(.immediately)
         .refreshable {

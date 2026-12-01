@@ -11,9 +11,9 @@ enum FolioWidgetBridge {
     private static var fetchingArtwork = false
     private static var attemptedArtwork: [String: Date] = [:]
 
-    static func publish() { publish(.shared) }
+    static func publish(reload: Bool = false) { publish(.shared, reload: reload) }
 
-    static func publish(_ store: LibraryStore) {
+    static func publish(_ store: LibraryStore, reload: Bool = false) {
         guard let destination = FolioWidgetStorage.snapshotURL else { return }
         let all = store.books
         var remoteArtwork: [String: URL] = [:]
@@ -54,7 +54,7 @@ enum FolioWidgetBridge {
         }
 
         var lists: [FolioWidgetList] = [
-            localList("continue", "Continue Reading", "book", unread(store.continueReading), link: "folio-reader://library/reading"),
+            nookList(store, artwork: artwork) ?? localList("continue", "Nook", "book", unread(store.continueReading), link: "folio-reader://library/reading"),
             localList("recent", "Recently Added", "clock", unread(store.recentlyAdded), link: "folio-reader://library/all"),
             localList("all", "All Books", "books.vertical", store.books(.all), link: "folio-reader://library/all"),
             localList("epub", "EPUB Books", "book.closed", store.books(.books), link: "folio-reader://library/books"),
@@ -143,13 +143,39 @@ enum FolioWidgetBridge {
                     .flatMap { $0.books.prefix(6).compactMap(\.coverName) }
                 Task { await fetchRemoteArtwork(remoteArtwork, preferred: visible) }
             }
-            if Date().timeIntervalSince(lastReload) > 30 {
+            if reload || Date().timeIntervalSince(lastReload) > 30 {
                 lastReload = .now
                 WidgetCenter.shared.reloadAllTimelines()
             }
         } catch {
             // Without a configured App Group, Folio itself remains fully functional.
         }
+    }
+
+    /// The Home nook, book for book in the order it stands on the shelf.
+    /// It keeps the id of the old Continue Reading list, so widgets already
+    /// set up show the nook.
+    private static func nookList(_ store: LibraryStore,
+                                 artwork: (_ title: String, _ author: String, _ name: String, _ remote: URL?) -> String?) -> FolioWidgetList? {
+        let items = FolioNookStore.shared.widgetBooks
+        guard !items.isEmpty else { return nil }
+        let books = items.prefix(35).map { item -> FolioWidgetBook in
+            let progress = item.fraction.map { min(1, $0) }
+            switch item.source {
+            case .library(let id):
+                return FolioWidgetBook(id: "local-\(id.uuidString)", title: item.title, author: item.author,
+                                       progress: progress, coverName: store.book(id)?.coverFileName,
+                                       deepLink: "folio-reader://read/\(id.uuidString)")
+            case .remote(let book):
+                let name = "hardcover-\(book.id).png"
+                return FolioWidgetBook(id: "nook-\(item.id)", title: item.title, author: item.author,
+                                       progress: progress,
+                                       coverName: artwork(item.title, item.author, name, item.remoteCover),
+                                       deepLink: "folio-reader://shelf/\(HCStatus.reading.rawValue)")
+            }
+        }
+        return FolioWidgetList(id: "continue", name: "Nook", symbol: "books.vertical", count: items.count,
+                               books: Array(books), deepLink: "folio-reader://goals")
     }
 
     private static func publishCovers(from store: LibraryStore, books: [LocalBook], wanted: Set<String>) {

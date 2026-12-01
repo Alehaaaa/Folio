@@ -34,6 +34,11 @@ struct FolioMobileHomeView: View {
             + "#\(FolioNookStore.shared.order.isEmpty)"
     }
 
+    /// Changes when the widgets would show something new: a book, its cover or its progress.
+    private func widgetKey(_ items: [FolioNookItem]) -> String {
+        items.map { "\($0.id)\($0.coverKey ?? "")\($0.progressLabel ?? "")" }.joined(separator: "|")
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 34) {
@@ -52,6 +57,7 @@ struct FolioMobileHomeView: View {
                             FolioNookStore.shared.register(items)
                             FolioSpinePalettes.shared.prepare(items)
                         }
+                        .task(id: widgetKey(items)) { FolioNookStore.shared.show(items) }
                 }
                 remoteShelfRow("Want to read", entries: shelfEntries(.wantToRead), status: .wantToRead)
                 let forYou = FolioReadBooks.shared.unread(discovery.byYourAuthors)
@@ -71,6 +77,7 @@ struct FolioMobileHomeView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 36)
+            .folioPageColumn()
         }
         // A book in the hand on the shelf holds the page still.
         .scrollDisabled(FolioNookStore.shared.holding)
@@ -99,6 +106,7 @@ struct FolioMobileHomeView: View {
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+            .folioSheetSize(width: 640, height: 680)
         }
         .onChange(of: navigation.pendingRead) { _, id in
             guard id != nil else { return }

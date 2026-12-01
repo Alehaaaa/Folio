@@ -252,6 +252,7 @@ final class LibraryStore {
         b.summary = meta.summary
         b.publisher = meta.publisher
         b.publishedYear = meta.publishedYear
+        b.filePages = meta.filePages
         // A new file for a book already in the library keeps where the reader is.
         if let earlier = exactCopy(author: b.author, title: b.title), earlier.progress > 0.001 || earlier.status != .none {
             b.progress = earlier.progress
@@ -694,6 +695,7 @@ final class LibraryStore {
     struct Meta: Sendable {
         var title: String; var author: String; var cover: String?; var series: String? = nil; var seriesIndex: Double? = nil; var isbn: String? = nil
         var language: String? = nil; var summary: String? = nil; var publisher: String? = nil; var publishedYear: Int? = nil
+        var filePages: Int? = nil
     }
 
     nonisolated static func prepare(format: BookFormat, file: URL, extracted: URL, covers: URL, id: UUID, fallbackTitle: String) throws -> Meta {
@@ -717,12 +719,14 @@ final class LibraryStore {
             meta.summary = pkg.summary
             meta.publisher = pkg.publisher
             meta.publishedYear = pkg.publishedYear
+            meta.filePages = EPUBPackage.pageCount(root: extracted) ?? 0
             if let c = pkg.coverURL, let img = FolioImageLoader.load(c) { saveCover(CoverMaker.pngData(img)) }
         case .pdf:
             guard let doc = PDFDocument(url: file) else { throw NSError(domain: "Folio", code: 3, userInfo: [NSLocalizedDescriptionKey: "This PDF can't be opened."]) }
             if let t = doc.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, !t.trimmingCharacters(in: .whitespaces).isEmpty { meta.title = t }
             if let a = doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String { meta.author = a }
             saveCover(CoverMaker.pdfCover(doc))
+            meta.filePages = doc.pageCount
         case .comic:
             try Unzip.extract(file, to: extracted)
             let imgs = Converters.images(in: extracted)
@@ -815,6 +819,21 @@ final class LibraryStore {
 
     /// Linked books with no series in their file: ask Hardcover once, so sorting by
     /// series also places books whose EPUB never named one.
+    /// Counts the pages of library files imported before Folio read page
+    /// counts from the file, a few at a time and off the main thread.
+    func fillInFilePages() async {
+        let pending = data.books.filter { $0.filePages == nil && ($0.format == .epub || $0.format == .pdf) }
+        for book in pending {
+            let format = book.format
+            let root = format == .epub ? extractedURL(book) : fileURL(book)
+            let count = await Task.detached(priority: .utility) { () -> Int in
+                if format == .pdf { return PDFDocument(url: root)?.pageCount ?? 0 }
+                return EPUBPackage.pageCount(root: root) ?? 0
+            }.value
+            update(book.id) { $0.filePages = count }
+        }
+    }
+
     func fillInSeriesFromHardcover() async {
         let todo = data.books.filter {
             ($0.series ?? "").isEmpty && $0.seriesHardcoverChecked != true && ($0.hardcoverBookID ?? 0) > 0

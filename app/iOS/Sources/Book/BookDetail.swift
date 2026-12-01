@@ -196,6 +196,9 @@ struct FolioMobileBookDetail: View {
         let editionPages = editionID != nil && edition?.id == editionID ? edition?.pages : nil
         return local?.hardcoverPages ?? edits?.pages ?? editionPages ?? remote?.pages ?? edition?.pages
     }
+    /// The pages shown on the page: the downloaded file's own count first,
+    /// then the fetched details. Hardcover progress keeps using `pages`.
+    private var shownPages: Int? { local?.filePageCount ?? pages }
     private var overview: String? {
         let value = local?.summary?.plainText ?? edits?.summary ?? (remote ?? remoteDetails ?? initialRemote)?.description?.plainText
         return value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : value
@@ -265,14 +268,17 @@ struct FolioMobileBookDetail: View {
         .sheet(isPresented: $editingMetadata) {
             if let local {
                 FolioMobileEditDetails(bookID: local.id)
+                    .folioSheetSize(width: 620, height: 640)
             }
         }
         .sheet(isPresented: $editingRemote) {
             FolioMobileEditDetails(remote: shownBook, editionID: editionID)
+                .folioSheetSize(width: 620, height: 640)
         }
         .sheet(isPresented: $choosingHardcover) {
             if let local {
                 FolioMobileHardcoverLinkSheet(bookID: local.id)
+                    .folioSheetSize(width: 560, height: 520)
             }
         }
         .sheet(isPresented: $choosingSource) {
@@ -431,7 +437,7 @@ struct FolioMobileBookDetail: View {
                     .font(.footnote)
                     .foregroundStyle(FolioTheme.muted)
             }
-            let facts = [pages.map { "\($0.formatted()) pages" }, (local?.publishedYear ?? edits?.year ?? remote?.year).map { String($0) }]
+            let facts = [shownPages.map { "\($0.formatted()) pages" }, (local?.publishedYear ?? edits?.year ?? remote?.year).map { String($0) }]
                 .compactMap { $0 }
             if !facts.isEmpty {
                 Text(facts.joined(separator: " · "))
@@ -581,6 +587,7 @@ struct FolioMobileBookDetail: View {
             }
             .sheet(item: $editingVersion) { version in
                 FolioMobileEditDetails(bookID: version.id)
+                    .folioSheetSize(width: 620, height: 640)
             }
             .confirmationDialog("Remove this version and its imported file?", isPresented: Binding(
                 get: { removingVersion != nil },
@@ -596,6 +603,9 @@ struct FolioMobileBookDetail: View {
                 Text(versionDescription(version))
             }
         }
+        // A Mac sheet sizes itself to its content, and a List has none to
+        // offer, so without a size the versions never show.
+        .folioSheetSize(width: 560, height: 420)
     }
 
     private func versionDescription(_ version: LocalBook) -> String {
@@ -891,7 +901,7 @@ struct FolioMobileBookDetail: View {
 
     /// Pages when the length is known, as on Hardcover; otherwise a percentage.
     private func localProgressText(_ local: LocalBook) -> String {
-        guard local.status != .finished, local.progress > 0.001, let total = pages, total > 0 else { return local.progressLabel }
+        guard local.status != .finished, local.progress > 0.001, let total = shownPages, total > 0 else { return local.progressLabel }
         return "p. \(Int((min(1, local.progress) * Double(total)).rounded())) of \(total)"
     }
 

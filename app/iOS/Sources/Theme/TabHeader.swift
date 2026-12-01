@@ -92,7 +92,7 @@ struct FolioSearchField: View {
 #if os(macOS)
 import AppKit
 
-/// AppKit's search field: the native look, clear button and focus ring.
+/// AppKit's search field: the native look and clear button.
 struct FolioNativeSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: String
@@ -104,6 +104,9 @@ struct FolioNativeSearchField: NSViewRepresentable {
         field.controlSize = .large
         field.font = .systemFont(ofSize: NSFont.systemFontSize(for: .large))
         field.sendsSearchStringImmediately = true
+        // A quiet field like the rest of the page, not a blue ring the
+        // moment a tab opens.
+        field.focusRingType = .none
         field.delegate = context.coordinator
         field.target = context.coordinator
         field.action = #selector(Coordinator.changed(_:))
@@ -204,6 +207,8 @@ struct FolioPageHeaderBar<Trailing: View>: View {
         .padding(.trailing, 20)
         .padding(.top, 12)
         .padding(.bottom, 4)
+        // The same column as Discover, so pushed pages' titles line up with it.
+        .folioPageColumn()
         .background(FolioTheme.paper)
     }
 }

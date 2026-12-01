@@ -8,21 +8,10 @@ struct DownloadingView: View {
     @State private var filter: DownloadFilter = .all
     @State private var inspectedJob: DownloadJob?
     @State private var copiedJob: UUID?
-    @Namespace private var filterGlass
+    @State private var expandedLogs: Set<UUID> = []
 
-    private enum DownloadFilter: String, CaseIterable, Identifiable {
-        case all = "All", active = "In Progress", attention = "Needs Attention", history = "History"
-        var id: String { rawValue }
-
-        var symbol: String {
-            switch self {
-            case .all: "square.grid.2x2"
-            case .active: "arrow.down.circle"
-            case .attention: "exclamationmark.triangle"
-            case .history: "clock.arrow.circlepath"
-            }
-        }
-    }
+    /// History shows its latest few until See all opens the rest.
+    private enum DownloadFilter { case all, history }
 
     private var activeJobs: [DownloadJob] {
         downloads.jobs.filter { $0.stage.isActive }.sorted { $0.createdAt > $1.createdAt }
@@ -40,18 +29,16 @@ struct DownloadingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                HStack(spacing: 12) {
-                    Text("\(activeJobs.count) active · \(attentionJobs.count) need attention")
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(FolioTheme.muted)
-                    Spacer(minLength: 8)
+                // The same single row as on iPhone and iPad: no counts under the title.
+                HStack(spacing: 10) {
                     Label("Parallel downloads", systemImage: "arrow.down.circle.dotted")
-                        .font(.callout)
-                        .foregroundStyle(FolioTheme.muted)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(FolioTheme.ink)
+                    Spacer(minLength: 8)
                     Stepper(value: $downloads.maxConcurrentDownloads, in: 1...8) {
                         Text("\(downloads.maxConcurrentDownloads) at once")
-                            .font(.callout.weight(.medium).monospacedDigit())
-                            .foregroundStyle(FolioTheme.ink)
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(FolioTheme.muted)
                     }
                     .fixedSize()
                     .help("Source limits still apply")
@@ -67,26 +54,22 @@ struct DownloadingView: View {
                     .foregroundStyle(FolioTheme.muted)
                     .frame(maxWidth: .infinity, minHeight: 260)
                 } else {
-                    downloadFilters
+                    section("In Progress", jobs: activeJobs)
+                    section("Needs Attention", jobs: attentionJobs)
 
-                    if filter == .all || filter == .active { section("In Progress", jobs: activeJobs) }
-                    if filter == .all || filter == .attention { section("Needs Attention", jobs: attentionJobs) }
-
-                    if filter == .all && activeJobs.isEmpty && attentionJobs.isEmpty {
-                        Label("All caught up. No downloads need attention.", systemImage: "checkmark.circle")
+                    if activeJobs.isEmpty && attentionJobs.isEmpty {
+                        Label("No active downloads", systemImage: "checkmark.circle")
                             .font(.callout)
                             .foregroundStyle(FolioTheme.muted)
                     }
 
-                    if filter == .all || filter == .history { historySection }
+                    historySection
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 6)
             .padding(.bottom, 32)
-            // Lined up with the page title, not centered under it.
-            .frame(maxWidth: 1000, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .folioPageColumn()
         }
         .folioScreen()
         .folioPageHeader("Downloads") {
@@ -101,35 +84,12 @@ struct DownloadingView: View {
         .sheet(item: $inspectedJob) { selection in
             downloadDetailSheet(for: selection.id)
         }
-    }
-
-    /// Quiet olive chips, like the sidebar, instead of system-blue buttons.
-    private var downloadFilters: some View {
-        HStack(spacing: 6) {
-            ForEach(DownloadFilter.allCases) { option in
-                let selected = filter == option
-                Button {
-                    withAnimation(.smooth(duration: 0.25)) { filter = option }
-                } label: {
-                    Label(option.rawValue, systemImage: option.symbol)
-                        .font(.callout.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? FolioTheme.ink : FolioTheme.muted)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background {
-                            if selected {
-                                Capsule().fill(FolioTheme.olive.opacity(0.22))
-                                    .matchedGeometryEffect(id: "filter", in: filterGlass)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .onAppear {
+            // Testing aid: FOLIO_SHOT_JOB opens the latest download's details.
+            if ScreenshotMode.path != nil, ProcessInfo.processInfo.environment["FOLIO_SHOT_JOB"] != nil {
+                inspectedJob = historyJobs.first ?? downloads.jobs.first
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Show downloads")
     }
 
     private func sectionTitle(_ title: String, count: Int) -> some View {
@@ -150,9 +110,11 @@ struct DownloadingView: View {
                 HStack(alignment: .firstTextBaseline) {
                     sectionTitle("History", count: historyJobs.count)
                     Spacer()
-                    if filter == .all && historyJobs.count > 4 {
-                        Button("See all") { withAnimation(.smooth(duration: 0.25)) { filter = .history } }
-                            .folioGlassPill()
+                    if historyJobs.count > 4 {
+                        Button(filter == .history ? "Show less" : "See all") {
+                            withAnimation(.smooth(duration: 0.25)) { filter = filter == .history ? .all : .history }
+                        }
+                        .folioGlassPill()
                     }
                 }
                 rows(filter == .history ? historyJobs : Array(historyJobs.prefix(4)))
@@ -160,10 +122,6 @@ struct DownloadingView: View {
                     .font(.caption)
                     .foregroundStyle(FolioTheme.muted)
             }
-        } else if filter == .history {
-            ContentUnavailableView("No Download History", systemImage: "clock.arrow.circlepath")
-                .foregroundStyle(FolioTheme.muted)
-                .frame(maxWidth: .infinity, minHeight: 220)
         }
     }
 
@@ -267,167 +225,250 @@ struct DownloadingView: View {
         }
     }
 
+    /// The same detail as on iPhone and iPad: the book, one status card, one
+    /// main action with the rest in a menu, and the activity folded away.
     private func downloadDetailSheet(for id: UUID) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Download Details")
-                    .font(.folioDisplay(.title2, weight: .semibold))
-                    .foregroundStyle(FolioTheme.ink)
-                Spacer()
-                Button("Done") { inspectedJob = nil }
-                    .folioGlassPill()
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
-            Divider()
+        NavigationStack {
             ScrollView {
                 if let job = downloads.jobs.first(where: { $0.id == id }) {
-                    detailedJob(job).padding(22)
+                    jobDetail(job).padding(22)
                 } else {
-                    ContentUnavailableView("Download Removed", systemImage: "tray")
+                    ContentUnavailableView("Download Removed", systemImage: "arrow.down.circle")
                         .frame(maxWidth: .infinity, minHeight: 220)
                 }
             }
+            .navigationTitle("Download Details")
+            .folioScreen()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { inspectedJob = nil } }
+            }
         }
-        .frame(width: 590, height: 560)
-        .background(FolioTheme.paper)
+        .frame(width: 520, height: 520)
     }
 
-    private func detailedJob(_ job: DownloadJob) -> some View {
-        FolioDownloadCard {
-            HStack(alignment: .top, spacing: 16) {
-                jobCover(job, cornerRadius: 5)
-                    .frame(width: 70)
+    private func jobDetail(_ job: DownloadJob) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 12) {
+                jobCover(job, cornerRadius: 4)
+                    .frame(width: 52, height: 74)
+                    .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(jobTitle(job))
+                        .font(.folioDisplay(.title3))
+                        .foregroundStyle(FolioTheme.ink)
+                        .lineLimit(3)
+                        .textSelection(.enabled)
+                    Text(job.author.isEmpty ? "Unknown Author" : job.author)
+                        .font(.subheadline)
+                        .foregroundStyle(FolioTheme.muted)
+                        .lineLimit(1)
+                }
+            }
+            jobStatus(job)
+            jobActions(for: job)
+            if !job.detailLog.isEmpty { activityLog(job) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(jobTitle(job)).font(.headline).textSelection(.enabled)
-                            Text(job.author).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                        Spacer(minLength: 12)
-                        Label(stageName(job.stage), systemImage: stageSymbol(job.stage))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(stageColor(job.stage))
-                    }
-
-                    HStack(alignment: .center, spacing: 9) {
-                        if job.stage.isActive { ProgressView().controlSize(.small) }
-                        Text(job.statusText.isEmpty ? stageName(job.stage) : job.statusLine)
-                            .font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(job.sourceName != nil && job.expectedLanguage == nil ? "Language unverified" : "\(displayLanguage(job.expectedLanguage)) edition")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    if let error = job.error, !error.isEmpty {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.callout).foregroundStyle(FolioTheme.caution)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    if job.stage == .completed, let id = job.importedBookID, let book = store.book(id) {
-                        HStack(spacing: 12) {
-                            Label(book.status == .finished ? "Finished" : book.lastOpenedAt == nil ? "Not started" : "Reading progress", systemImage: "book.pages")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if book.status != .finished {
-                                ProgressView(value: min(1, max(0, book.progress)))
-                                    .frame(maxWidth: 170)
-                                Text(book.progressLabel)
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-
-                    HStack(spacing: 8) {
-                        actions(for: job)
-                    }
-
-                    if !job.detailLog.isEmpty {
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(DownloadQueue.diagnostics(job, platform: "macOS"), forType: .string)
-                            withAnimation(.snappy) { copiedJob = job.id }
-                            Task {
-                                try? await Task.sleep(for: .seconds(2))
-                                if copiedJob == job.id { withAnimation(.snappy) { copiedJob = nil } }
-                            }
-                        } label: {
-                            Label(copiedJob == job.id ? "Copied" : "Copy Log",
-                                  systemImage: copiedJob == job.id ? "checkmark" : "doc.on.doc")
-                        }
-                        .folioGlassPill()
-                        DisclosureGroup("Activity log (\(job.detailLog.count))") {
-                            VStack(alignment: .leading, spacing: 5) {
-                                // Newest first, like a message feed.
-                                ForEach(Array(job.detailLog.enumerated().reversed()), id: \.offset) { _, entry in
-                                    Text(entry)
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                            .padding(.top, 6)
-                        }
-                        .font(.caption)
-                        .tint(.secondary)
+    /// The stage, what it is doing now, and the error when there is one.
+    private func jobStatus(_ job: DownloadJob) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
+                Group {
+                    if job.stage.isActive && job.transferFraction == nil {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: job.stage.isActive ? "arrow.down.circle" : stageSymbol(job.stage))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(job.stage.isActive ? FolioTheme.olive : stageColor(job.stage))
                     }
                 }
+                .frame(width: 20, height: 20)
+                Text(statusHeadline(job))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(job.stage.isActive ? FolioTheme.ink : stageColor(job.stage))
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            if let fraction = job.transferFraction {
+                ProgressView(value: fraction).tint(FolioTheme.olive)
+            }
+            if job.stage == .failed, let error = job.error, !error.isEmpty {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(FolioTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .folioCard(cornerRadius: 16)
+    }
+
+    /// Live status while working; once finished, the outcome and language.
+    private func statusHeadline(_ job: DownloadJob) -> String {
+        if job.stage.isActive {
+            if let amount = job.transferLabel { return "Downloading · \(amount)" }
+            return job.statusText.isEmpty ? stageName(job.stage) : job.statusLine
+        }
+        let language = job.sourceName != nil && job.expectedLanguage == nil ? "Language unverified" : displayLanguage(job.expectedLanguage)
+        return "\(stageName(job.stage)) · \(language)"
+    }
+
+    /// One main action, with everything else in a single menu beside it.
+    private func jobActions(for job: DownloadJob) -> some View {
+        HStack(spacing: 10) {
+            primaryAction(for: job)
+            Menu {
+                secondaryActions(for: job)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.headline)
+                    .frame(width: 26, height: 30)
+            }
+            .menuIndicator(.hidden)
+            .folioGlassPill()
+            .accessibilityLabel("More Actions")
+        }
+    }
+
+    @ViewBuilder
+    private func primaryAction(for job: DownloadJob) -> some View {
+        if job.stage.isActive {
+            FolioGlassButton(title: "Cancel", systemImage: "xmark", fullWidth: true) {
+                downloads.cancel(job.id)
+            }
+        } else if job.stage == .completed, let id = job.importedBookID, let book = store.book(id) {
+            FolioGlassButton(title: book.lastOpenedAt == nil ? "Read Now" : "Continue Reading",
+                             systemImage: "book.fill", prominent: true, fullWidth: true) {
+                inspectedJob = nil
+                openWindow(id: "reader", value: id)
+            }
+        } else if downloads.canRetry(job) {
+            FolioGlassButton(title: job.stage == .completed ? "Find Another Copy" : "Retry",
+                             systemImage: "arrow.clockwise", prominent: true, fullWidth: true) {
+                downloads.retry(job.id)
+            }
+        } else {
+            FolioGlassButton(title: "Choose Source", systemImage: "list.bullet", fullWidth: true) {
+                inspectedJob = nil
+                showManualPicker(for: job)
             }
         }
     }
 
     @ViewBuilder
-    private func actions(for job: DownloadJob) -> some View {
-        switch job.stage {
-        case .queued, .searching, .choosing, .downloading, .importing:
-            Button("Cancel", role: .destructive) { downloads.cancel(job.id) }
-                .buttonStyle(.glass)
-
-        case .completed:
-            if let bookID = job.importedBookID, let book = store.book(bookID) {
-                Button { openWindow(id: "reader", value: bookID) } label: {
-                    Label(book.lastOpenedAt == nil ? "Start Reading" : "Continue Reading", systemImage: "book.fill")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
-                }
-                .buttonStyle(BookPrimaryActionStyle())
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                Button("Book Details") { inspectedJob = nil; BookDetailsPresenter.showLocal(bookID) }
-                    .buttonStyle(BookSecondaryActionStyle())
-                    .controlSize(.regular)
+    private func secondaryActions(for job: DownloadJob) -> some View {
+        let imported = job.stage == .completed && job.importedBookID.flatMap { store.book($0) } != nil
+        if imported, let id = job.importedBookID {
+            Button("Book Details", systemImage: "info.circle") {
+                inspectedJob = nil
+                BookDetailsPresenter.showLocal(id)
             }
-            Button("Dismiss") { downloads.dismiss(job.id) }
-                .buttonStyle(.glass)
-                .controlSize(.regular)
-
-        case .failed:
-            Button { downloads.retry(job.id) } label: {
-                Text("Retry").foregroundStyle(.white)
-            }
-                .buttonStyle(BookPrimaryActionStyle())
-                .disabled(!downloads.canRetry(job))
-            if job.sourceName == nil { retryLanguageMenu(for: job) }
-            Button("Choose Source…") { showManualPicker(for: job) }
-                .buttonStyle(.glass)
-            Button("Dismiss") { downloads.dismiss(job.id) }
-                .buttonStyle(.glass)
-
-        case .cancelled:
-            Button("Retry") { downloads.retry(job.id) }
-                .buttonStyle(.glass)
-                .disabled(!downloads.canRetry(job))
-            if job.sourceName == nil { retryLanguageMenu(for: job) }
-            Button("Dismiss") { downloads.dismiss(job.id) }
-                .buttonStyle(.glass)
         }
+        if !job.stage.isActive && !imported {
+            if job.sourceName == nil {
+                Menu {
+                    ForEach(BookLanguage.downloadChoices(current: job.expectedLanguage), id: \.self) { code in
+                        Button {
+                            downloads.retry(job.id, expectedLanguage: code)
+                        } label: {
+                            if BookLanguage.code(job.expectedLanguage) == code {
+                                Label(BookLanguage.displayName(code), systemImage: "checkmark")
+                            } else {
+                                Text(BookLanguage.displayName(code))
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Retry in Language", systemImage: "globe")
+                }
+            }
+            Button("Choose Source", systemImage: "list.bullet") {
+                inspectedJob = nil
+                showManualPicker(for: job)
+            }
+        }
+        Button(copiedJob == job.id ? "Copied" : "Copy Log", systemImage: "doc.on.doc") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(DownloadQueue.diagnostics(job, platform: "macOS"), forType: .string)
+            withAnimation(.snappy) { copiedJob = job.id }
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if copiedJob == job.id { withAnimation(.snappy) { copiedJob = nil } }
+            }
+        }
+        if !job.stage.isActive {
+            Divider()
+            Button("Dismiss", systemImage: "xmark", role: .destructive) {
+                inspectedJob = nil
+                downloads.dismiss(job.id)
+            }
+        }
+    }
+
+    /// Newest first, time and message on separate lines, folded by default.
+    private func activityLog(_ job: DownloadJob) -> some View {
+        let open = expandedLogs.contains(job.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.snappy) {
+                    if open { expandedLogs.remove(job.id) } else { expandedLogs.insert(job.id) }
+                }
+            } label: {
+                HStack {
+                    Text("Download activity")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(FolioTheme.muted)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(FolioTheme.muted)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if open {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(job.detailLog.enumerated().reversed()), id: \.offset) { index, entry in
+                        let parts = logParts(entry)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let time = parts.time {
+                                Text(time)
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Text(parts.message)
+                                .font(.footnote)
+                                .foregroundStyle(FolioTheme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 9)
+                        if index > 0 { Divider() }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+                .folioCard(cornerRadius: 16)
+                .padding(.top, 12)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    /// "14:35:44 · Anna's Archive: …" becomes its time and its message.
+    private func logParts(_ entry: String) -> (time: String?, message: String) {
+        guard let range = entry.range(of: " · ") else { return (nil, entry) }
+        let time = String(entry[..<range.lowerBound])
+        guard time.count <= 12, time.first?.isNumber == true else { return (nil, entry) }
+        return (time, String(entry[range.upperBound...]))
     }
 
     private func displayLanguage(_ raw: String?) -> String {
@@ -440,25 +481,6 @@ struct DownloadingView: View {
         case "pt": "Portuguese"
         default: raw ?? BookLanguage.preferred
         }
-    }
-
-    private func retryLanguageMenu(for job: DownloadJob) -> some View {
-        Menu {
-            ForEach(BookLanguage.downloadChoices(current: job.expectedLanguage), id: \.self) { code in
-                Button {
-                    downloads.retry(job.id, expectedLanguage: code)
-                } label: {
-                    if BookLanguage.code(job.expectedLanguage) == code {
-                        Label(BookLanguage.displayName(code), systemImage: "checkmark")
-                    } else {
-                        Text(BookLanguage.displayName(code))
-                    }
-                }
-            }
-        } label: {
-            Label("Retry in Language…", systemImage: "globe")
-        }
-        .buttonStyle(.glass)
     }
 
     private func showManualPicker(for job: DownloadJob) {

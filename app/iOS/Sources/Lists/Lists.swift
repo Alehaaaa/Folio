@@ -316,8 +316,7 @@ struct FolioMobileListsView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 30)
-            .frame(maxWidth: 1120)
-            .frame(maxWidth: .infinity)
+            .folioPageColumn()
         }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(route.title)
@@ -478,8 +477,7 @@ struct FolioMobileListView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 30)
-            .frame(maxWidth: 1120)
-            .frame(maxWidth: .infinity)
+            .folioPageColumn()
         }
         .navigationTitle(shownList.name)
         .folioPageHeader(shownList.name) {

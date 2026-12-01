@@ -201,6 +201,9 @@ struct FolioMobileEditDetails: View {
         return nil
     }
 
+    /// The library file's own page count, which the Pages field shows and keeps.
+    private var filePages: Int? { localBook?.filePageCount }
+
     private var remoteBook: HCBook? {
         if case .remote(let book, _) = target { return book }
         return nil
@@ -218,23 +221,27 @@ struct FolioMobileEditDetails: View {
                 .folioRow()
                 Section("Description") {
                     TextField("Description", text: $summary, axis: .vertical).lineLimit(3...12)
+                        .folioMacLabelsHidden()
                 }
                 .folioRow()
                 Section("Series") {
-                    TextField("Series", text: $series)
-                    TextField("Number in series", text: $seriesIndex).keyboardType(.decimalPad)
+                    TextField("Name", text: $series)
+                    TextField("Number", text: $seriesIndex).keyboardType(.decimalPad)
                 }
                 .folioRow()
                 Section("Publication") {
                     TextField("Publisher", text: $publisher)
                     TextField("Year", text: $year).keyboardType(.numberPad)
+                    // A downloaded file's own page count always wins.
                     TextField("Pages", text: $pages).keyboardType(.numberPad)
+                        .disabled(filePages != nil)
                     TextField("Language", text: $language)
                     TextField("ISBN", text: $isbn).keyboardType(.numberPad)
                 }
                 .folioRow()
                 Section {
                     TextField("Genres", text: $genres, axis: .vertical)
+                        .folioMacLabelsHidden()
                 } header: {
                     Text("Genres")
                 } footer: {
@@ -275,6 +282,7 @@ struct FolioMobileEditDetails: View {
             }
             .sheet(isPresented: $editingSources) {
                 FolioMetadataSourcesEditor { Task { await search() } }
+                    .folioSheetSize(width: 520, height: 460)
             }
             .fileImporter(isPresented: $choosingCoverFile, allowedContentTypes: [.image]) { result in
                 if case .success(let url) = result, let copy = Self.keepCover(url) {
@@ -423,7 +431,7 @@ struct FolioMobileEditDetails: View {
         if let v = c.summary { summary = v.plainText }
         if let v = c.publisher { publisher = v }
         if let v = c.year { year = String(v) }
-        if let v = c.pages { pages = String(v) }
+        if let v = c.pages, filePages == nil { pages = String(v) }
         if let v = c.language { language = v }
         if let v = c.isbn { isbn = v }
         if let v = c.series { series = v }
@@ -447,7 +455,7 @@ struct FolioMobileEditDetails: View {
             series = book.series ?? ""
             seriesIndex = book.seriesIndex.map { $0.formatted() } ?? ""
             year = book.publishedYear.map(String.init) ?? ""
-            pages = book.hardcoverPages.map(String.init) ?? ""
+            pages = book.pages.map(String.init) ?? ""
             genres = (book.genres ?? []).joined(separator: ", ")
             writeFile = book.format == .epub
         } else if let book = remoteBook {
@@ -512,7 +520,8 @@ struct FolioMobileEditDetails: View {
                 title: title, author: author, summary: clean(summary), publisher: clean(publisher),
                 language: clean(language).flatMap { BookLanguage.code($0) ?? $0 }, isbn: clean(isbn),
                 series: clean(series), seriesIndex: number,
-                year: clean(year).flatMap(Int.init), pages: clean(pages).flatMap(Int.init), coverURL: cover,
+                year: clean(year).flatMap(Int.init),
+                pages: filePages == nil ? clean(pages).flatMap(Int.init) : nil, coverURL: cover,
                 genres: genreList)
             do {
                 try await library.applyMetadata(id, choice, writeFile: writeFile && localBook?.format == .epub)

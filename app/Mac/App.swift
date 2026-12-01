@@ -37,7 +37,9 @@ enum ScreenshotMode {
         let wantReader = ProcessInfo.processInfo.environment["FOLIO_OPEN_LATEST"] != nil
         let wantWelcome = ProcessInfo.processInfo.environment["FOLIO_PREVIEW_ONBOARDING"] == "1"
         let targetID = wantWelcome ? "onboarding" : (wantReader ? "reader" : "main")
-        guard let window = windows.first(where: { $0.identifier?.rawValue.hasPrefix(targetID) == true }) ?? windows.first,
+        guard let mainWindow = windows.first(where: { $0.identifier?.rawValue.hasPrefix(targetID) == true }) ?? windows.first,
+              // A sheet open over the window (FOLIO_SHOT_EDIT) is what the picture is of.
+              case let window = mainWindow.attachedSheet ?? mainWindow,
               let content = window.contentView else {
             let info = NSApp.windows.map { "\($0.identifier?.rawValue ?? "-") visible=\($0.isVisible) \(type(of: $0))" }.joined(separator: "; ")
             FileHandle.standardError.write(Data("No window to capture: \(info)\n".utf8))
@@ -108,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FolioWidgetBridge.publish()
             await HardcoverClient.shared.restore()
             await FolioWidgetBridge.refreshHardcover()
+            await LibraryStore.shared.fillInFilePages()
         }
         // Testing aid: FOLIO_IMPORT="file1:file2" adds files to the library on launch.
         if let list = ProcessInfo.processInfo.environment["FOLIO_IMPORT"], !list.isEmpty {

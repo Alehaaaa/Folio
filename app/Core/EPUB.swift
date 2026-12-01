@@ -469,3 +469,69 @@ enum CoverMaker {
         return pngData(page.thumbnail(of: CGSize(width: w, height: h), for: .mediaBox))
     }
 }
+
+// MARK: - Page count
+
+extension EPUBPackage {
+    /// Characters of text on a printed page of a typical trade paperback,
+    /// spaces included, for books whose file lists no print pages.
+    static let charactersPerPage = 1_700.0
+
+    /// How many pages the book has, from the file itself: the print pages the
+    /// publisher marked (the EPUB 3 page-list, or the NCX pageList), otherwise
+    /// an estimate from the length of its text. Nil when nothing can be read.
+    static func pageCount(root: URL) -> Int? {
+        guard let container = xml(root.appendingPathComponent("META-INF/container.xml")),
+              let opfPath = container.first("//*[local-name()='rootfile']")?.attr("full-path"),
+              let opf = xml(root.appendingPathComponent(opfPath)) else { return nil }
+        let opfDir = root.appendingPathComponent(opfPath).deletingLastPathComponent()
+
+        func number(_ label: String) -> Int? {
+            Int(label.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        /// The last numbered print page, or the count when labels aren't numbers.
+        func printPages(_ labels: [String]) -> Int? {
+            guard labels.count >= 10 else { return nil }
+            let numbered = labels.compactMap(number)
+            return numbered.count >= labels.count / 2 ? numbered.max() : labels.count
+        }
+
+        let items = opf.all("//*[local-name()='manifest']/*[local-name()='item']")
+        if let nav = items.first(where: { ($0.attr("properties") ?? "").split(separator: " ").contains("nav") }),
+           let href = nav.attr("href"), let doc = xml(resolve(href, base: opfDir).0) {
+            let list = doc.all("//*[local-name()='nav']").first { node in
+                (node.attr("epub:type") ?? node.attr("type") ?? "").contains("page-list")
+            }
+            let labels = (list?.all(".//*[local-name()='a']") ?? []).map { $0.stringValue ?? "" }
+            if let pages = printPages(labels) { return pages }
+        }
+        if let ncx = items.first(where: { $0.attr("media-type") == "application/x-dtbncx+xml" }),
+           let href = ncx.attr("href"), let doc = xml(resolve(href, base: opfDir).0) {
+            let labels = doc.all("//*[local-name()='pageTarget']").map {
+                $0.first("./*[local-name()='navLabel']")?.stringValue ?? $0.attr("value") ?? ""
+            }
+            if let pages = printPages(labels) { return pages }
+        }
+
+        guard let package = try? load(root: root) else { return nil }
+        var characters = 0
+        for chapter in package.content.chapters {
+            guard let html = try? String(contentsOf: chapter, encoding: .utf8) else { continue }
+            characters += Self.visibleText(html).count
+        }
+        guard characters > 2_000 else { return nil }
+        return max(1, Int((Double(characters) / charactersPerPage).rounded()))
+    }
+
+    /// The text a reader sees in a chapter: no tags, scripts, styles or runs of spaces.
+    private static func visibleText(_ html: String) -> String {
+        var text = html
+        if let body = text.range(of: "<body", options: .caseInsensitive) { text = String(text[body.lowerBound...]) }
+        for pattern in ["<script[\\s\\S]*?</script>", "<style[\\s\\S]*?</style>", "<[^>]+>"] {
+            text = text.replacingOccurrences(of: pattern, with: " ", options: [.regularExpression, .caseInsensitive])
+        }
+        text = text.replacingOccurrences(of: "&[a-zA-Z#0-9]+;", with: "x", options: .regularExpression)
+        return text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+}

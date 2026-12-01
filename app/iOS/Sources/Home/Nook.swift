@@ -136,7 +136,7 @@ enum FolioNookShelf {
                 id: book.hardcoverBookID.map { "hc-\($0)" } ?? local,
                 aliases: [local, "key-\(match)"],
                 title: book.title, author: book.author,
-                pages: book.hardcoverPages, format: book.format,
+                pages: book.pages, format: book.format,
                 source: .library(book.id),
                 localCover: library.coverURL(book),
                 reading: book.status == .reading || (book.lastOpenedAt != nil && book.progress > 0.004),
@@ -145,8 +145,16 @@ enum FolioNookShelf {
                 addedAt: book.addedAt,
                 hardcoverBookID: book.hardcoverBookID
             )
-            if let pages = book.hardcoverPages, book.progress > 0 {
+            if let pages = book.pages, book.progress > 0 {
                 item.pagesRead = Int((min(1, book.progress) * Double(pages)).rounded())
+            }
+            // Two copies of one book (an English and a Spanish edition, say)
+            // share a shelf key: one spine stands for both, the one read last.
+            if let id = book.hardcoverBookID, let i = byHardcover[id] {
+                if Self.ranksAbove(item, items[i]) { items[i] = item }
+                byKey[match] = i
+                byLocal[book.id] = i
+                continue
             }
             if let id = book.hardcoverBookID { byHardcover[id] = items.count }
             byKey[match] = items.count
@@ -220,8 +228,18 @@ enum FolioNookShelf {
             items.append(item)
         }
         // Library books join once they're being read, here or on a shelf, or
-        // when they're put on it by hand.
-        return items.filter { $0.reading || $0.pinned }
+        // when they're put on it by hand. Each key stands on the shelf once.
+        var seen = Set<String>()
+        return items.filter { ($0.reading || $0.pinned) && seen.insert($0.id).inserted }
+    }
+
+    /// Which of two copies of the same book stands on the shelf: the one
+    /// being read, then the one opened last, then the one with more progress.
+    private static func ranksAbove(_ a: FolioNookItem, _ b: FolioNookItem) -> Bool {
+        if a.reading != b.reading { return a.reading }
+        let aDate = a.lastActivity ?? .distantPast, bDate = b.lastActivity ?? .distantPast
+        if aDate != bDate { return aDate > bDate }
+        return (a.progress ?? 0) > (b.progress ?? 0)
     }
 
     /// The keys a Hardcover book can stand under on the shelf.
@@ -304,6 +322,20 @@ final class FolioNookStore {
         UserDefaults.standard.set(order, forKey: Key.order)
         UserDefaults.standard.set(hidden, forKey: Key.hidden)
         UserDefaults.standard.set(try? JSONEncoder().encode(pinned), forKey: Key.pinned)
+        // Widgets show the shelf as it stands, so a move shows there at once.
+        if !shown.isEmpty { FolioWidgetBridge.publish(reload: true) }
+    }
+
+    /// The nook's books as Home last built them, for the widgets.
+    @ObservationIgnored private(set) var shown: [FolioNookItem] = []
+
+    /// The books on the shelf, in their places, as the widgets show them.
+    var widgetBooks: [FolioNookItem] { arranged(shown) }
+
+    /// Home hands over its books whenever they or their progress change.
+    func show(_ items: [FolioNookItem]) {
+        shown = items
+        FolioWidgetBridge.publish(reload: true)
     }
 
     /// Puts a book on the shelf by hand, right after `previous` (at the very
