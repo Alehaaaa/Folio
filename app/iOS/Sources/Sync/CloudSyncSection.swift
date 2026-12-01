@@ -33,6 +33,10 @@ struct FolioCloudSyncSection: View {
                     joining = true
                 }
                 .folioFormButton()
+                Toggle("Download Books from Other Devices", isOn: Binding(
+                    get: { sync.fetchBooks },
+                    set: { sync.fetchBooks = $0 }
+                ))
                 Button { Task { await sync.syncNow() } } label: {
                     LabeledContent("Status") {
                         Text(status)
@@ -47,8 +51,8 @@ struct FolioCloudSyncSection: View {
             Text("Devices")
         } footer: {
             Text(sync.isEnabled
-                 ? "Turn on sync on your other device and enter this code there."
-                 : "Keeps progress, status and collections the same on your Mac, iPhone and iPad. No account needed.")
+                 ? "Turn on sync on your other device and enter this code there. Books added on one device are downloaded on the others from your sources, with the details you edited."
+                 : "Keeps your library, progress, status, collections and edited details the same on your Mac, iPhone and iPad. No account needed.")
         }
         .folioRow()
         .alert("Pair with Another Device", isPresented: $joining) {

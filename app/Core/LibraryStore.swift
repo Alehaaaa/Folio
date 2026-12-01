@@ -598,7 +598,13 @@ final class LibraryStore {
             b.publishedYear = choice.year
             if let pages = choice.pages, pages > 0 { b.hardcoverPages = pages }
             if let newCover { b.coverFileName = newCover }
+            if let url = choice.coverURL, url.scheme == "https" || url.scheme == "http" {
+                b.coverSourceURL = url.absoluteString
+            } else if choice.coverURL != nil {
+                b.coverSourceURL = nil
+            }
             b.genres = choice.genres?.isEmpty == false ? choice.genres : nil
+            b.metaEditedAt = Date()
         }
     }
 
@@ -856,8 +862,14 @@ final class LibraryStore {
 
     // MARK: Changes
 
-    func remove(_ id: UUID) {
+    /// Folio Sync hears of books the reader removed, so it doesn't fetch them back.
+    static var didRemove: ((LocalBook) -> Void)?
+
+    /// Removes a book. `temporary` is for a download the queue rejected, which
+    /// the reader never asked to remove.
+    func remove(_ id: UUID, temporary: Bool = false) {
         guard let b = book(id) else { return }
+        if !temporary { Self.didRemove?(b) }
         try? FileManager.default.removeItem(at: fileURL(b))
         try? FileManager.default.removeItem(at: extractedURL(b))
         if let c = coverURL(b) { try? FileManager.default.removeItem(at: c) }

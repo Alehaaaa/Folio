@@ -101,5 +101,31 @@ let unchanged = CloudSyncMerge.stampValues(["ratings": "{\"hc-2\":3}"], state: &
 check(unchanged["ratings"]?.updatedAt == phoneValues["ratings"]?.updatedAt, "an unchanged setting keeps its stamp")
 check((try? JSONDecoder.folioSync.decode(CloudSyncDeviceDoc.self, from: Data(#"{"deviceName":"Old","platform":"mac","savedAt":0,"books":[]}"#.utf8)))?.values == nil, "documents from older versions still open")
 
+// Library downloads: books only another device has.
+let peerLib = CloudSyncDeviceDoc(deviceName: "Mac", platform: "mac", savedAt: later, books: [
+    rec(["hc:1", "t:a"], progress: 0.2, updated: later),
+    rec(["t:b"], progress: 0, updated: t0),
+    rec(["t:c"], progress: 0, updated: t0),
+])
+let peerLib2 = CloudSyncDeviceDoc(deviceName: "iPad", platform: "ipad", savedAt: later, books: [rec(["isbn:9", "t:b"], progress: 0.5, updated: later)])
+let lacking = CloudSyncMerge.missing(localKeys: ["t:a"], peers: [peerLib, peerLib2], skipping: ["t:c"])
+check(lacking.map(\.keys) == [["isbn:9", "t:b"]], "a book another device has is fetched once, the newest copy, skipping known and skipped keys")
+
+// Edited details: the newest edit wins, matched through the lasting sync key.
+func edited(_ title: String, at: Date) -> CloudSyncMeta {
+    CloudSyncMeta(title: title, author: "A", summary: nil, publisher: nil, language: "es", isbn: nil, series: nil,
+                  seriesIndex: nil, year: nil, pages: nil, genres: nil, cover: "https://example.com/c.jpg", editedAt: at)
+}
+var withMeta = rec(["t:orig", "t:renamed"], progress: 0.2, updated: t0)
+withMeta.meta = edited("Renamed", at: later)
+let mineMeta: [UUID: CloudSyncRecord] = [phone: rec(["t:orig"], progress: 0.2, updated: t0)]
+let metaIn = CloudSyncMerge.incoming(local: mineMeta, peers: [CloudSyncDeviceDoc(deviceName: "Mac", platform: "mac", savedAt: later, books: [withMeta])])
+check(metaIn[phone]?.meta?.title == "Renamed" && metaIn[phone]?.record == nil, "edited details arrive on their own, after a title change")
+var sameMeta = rec(["t:orig"], progress: 0.2, updated: t0)
+sameMeta.meta = edited("Renamed", at: later)
+check(CloudSyncMerge.incoming(local: [phone: sameMeta], peers: [CloudSyncDeviceDoc(deviceName: "Mac", platform: "mac", savedAt: later, books: [withMeta])]).isEmpty, "details already taken don't come back")
+let oldDoc = try! JSONDecoder.folioSync.decode(CloudSyncRecord.self, from: Data(#"{"keys":["t:a"],"title":"T","author":"A","progress":0,"chapter":0,"fraction":0,"pdfPage":0,"status":"none","collections":[],"updatedAt":0}"#.utf8))
+check(oldDoc.meta == nil && oldDoc.format == nil, "records from older versions still open")
+
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("All merge checks passed")

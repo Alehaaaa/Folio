@@ -26,6 +26,14 @@ struct CloudSyncRecord: Codable, Equatable {
     var lastOpenedAt: Date?
     var collections: [String]
     var updatedAt: Date
+    /// The file's format ("epub", "pdf"...), so another device knows what it
+    /// can fetch. Absent from versions before 1.0.143, which only sent books
+    /// with some reading state.
+    var format: String? = nil
+    /// The book's language, so a device fetching it asks for the same one.
+    var language: String? = nil
+    /// Details the reader edited by hand, with their own time.
+    var meta: CloudSyncMeta? = nil
 
     /// What a change is measured by: rounded, so a value that went through
     /// JSON and back still compares equal.
@@ -40,6 +48,26 @@ struct CloudSyncRecord: Codable, Equatable {
             collections.sorted().joined(separator: "\u{1F}"),
         ].joined(separator: "|")
     }
+}
+
+/// A book's details as edited in Edit Details. Only edited books carry them,
+/// so the shared document stays small. The newest edit wins.
+struct CloudSyncMeta: Codable, Equatable {
+    var title: String
+    var author: String
+    var summary: String?
+    var publisher: String?
+    var language: String?
+    var isbn: String?
+    var series: String?
+    var seriesIndex: Double?
+    var year: Int?
+    var pages: Int?
+    var genres: [String]?
+    /// A web address for the chosen cover. A cover picked from Files stays
+    /// on its device, since images don't fit in the shared document.
+    var cover: String?
+    var editedAt: Date
 }
 
 /// One whole setting kept in step between devices (your ratings, followed
@@ -135,6 +163,11 @@ struct CloudSyncState: Codable {
     var stamps: [UUID: Stamp] = [:]
     /// The same for synced settings, by name. Optional so older saved states still load.
     var valueStamps: [String: Stamp]? = nil
+    /// Keys of books from other devices that this device already tried to
+    /// fetch, or that were removed here: neither is fetched again.
+    var skipKeys: Set<String>? = nil
+    /// Downloads started for other devices' books: job → that book's sync name.
+    var fetchJobs: [UUID: String]? = nil
 }
 
 // MARK: - Merging (pure, so checks can run it without the app)
@@ -181,6 +214,8 @@ enum CloudSyncMerge {
         var record: CloudSyncRecord?
         /// A later "last opened" time, for Continue Reading order.
         var lastOpenedAt: Date?
+        /// Newer hand-edited details from another device.
+        var meta: CloudSyncMeta? = nil
     }
 
     /// For each local book, the newest entry other devices have for it.
@@ -190,10 +225,16 @@ enum CloudSyncMerge {
         skipping: Set<UUID> = []
     ) -> [UUID: Incoming] {
         var byKey: [String: CloudSyncRecord] = [:]
+        var metaByKey: [String: CloudSyncMeta] = [:]
         for doc in peers {
             for record in doc.books {
                 for key in record.keys where (byKey[key]?.updatedAt ?? .distantPast) < record.updatedAt {
                     byKey[key] = record
+                }
+                if let meta = record.meta {
+                    for key in record.keys where (metaByKey[key]?.editedAt ?? .distantPast) < meta.editedAt {
+                        metaByKey[key] = meta
+                    }
                 }
             }
         }
@@ -202,6 +243,10 @@ enum CloudSyncMerge {
             // A book's first key that another device knows decides the match.
             guard let theirs = mine.keys.lazy.compactMap({ byKey[$0] }).first else { continue }
             var result = Incoming()
+            if let meta = mine.keys.lazy.compactMap({ metaByKey[$0] }).first,
+               meta.editedAt > (mine.meta?.editedAt ?? .distantPast), meta != mine.meta {
+                result.meta = meta
+            }
             if theirs.updatedAt > mine.updatedAt, theirs.fingerprint != mine.fingerprint {
                 result.record = theirs
             }
@@ -209,6 +254,23 @@ enum CloudSyncMerge {
                 result.lastOpenedAt = opened
             }
             if result != Incoming() { out[id] = result }
+        }
+        return out
+    }
+
+    /// Books other devices have that this one doesn't: one record per book
+    /// (the newest), leaving out any whose key is known here or skipped.
+    static func missing(
+        localKeys: Set<String>,
+        peers: [CloudSyncDeviceDoc],
+        skipping: Set<String> = []
+    ) -> [CloudSyncRecord] {
+        var seen = localKeys.union(skipping)
+        var out: [CloudSyncRecord] = []
+        let all = peers.flatMap(\.books).sorted { $0.updatedAt > $1.updatedAt }
+        for record in all where !record.keys.isEmpty && !record.keys.contains(where: seen.contains) {
+            out.append(record)
+            seen.formUnion(record.keys)
         }
         return out
     }

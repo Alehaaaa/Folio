@@ -582,7 +582,7 @@ final class DownloadQueue {
                 }
             }
             guard !Task.isCancelled, jobs.first(where: { $0.id == id })?.stage.isActive == true else {
-                store.remove(bookID)
+                store.remove(bookID, temporary: true)
                 return
             }
             store.update(bookID) { book in
@@ -822,7 +822,7 @@ final class DownloadQueue {
                     })
                 if Task.isCancelled ||
                     jobs.first(where: { $0.id == id })?.stage.isActive != true {
-                    store.remove(imported)
+                    store.remove(imported, temporary: true)
                     return
                 }
                 state(id, .importing, "Verifying the imported EPUB metadata…")
@@ -830,14 +830,14 @@ final class DownloadQueue {
                 guard let package,
                       knownTitle(package.title),
                       AutomaticEPUBChoice.sameAuthor(author, package.author) else {
-                    store.remove(imported)
+                    store.remove(imported, temporary: true)
                     let error = "Imported EPUB metadata did not match \(job.title) - \(job.author)"
                     reasons.append(error)
                     append(id, "\(choice.sourceName): \(error)")
                     continue
                 }
                 guard BookLanguage.matches(package.language, expected: language) == true else {
-                    store.remove(imported) // only the newly imported candidate, never the user's previous copy
+                    store.remove(imported, temporary: true) // only the newly imported candidate, never the user's previous copy
                     let reason = "Rejected record \(choice.result.id): downloaded EPUB declares \(package.language ?? "no verifiable language"), requested \(language)"
                     reasons.append(reason)
                     append(id, "\(choice.sourceName): \(reason); temporary import removed, trying next edition")

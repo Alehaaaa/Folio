@@ -142,6 +142,13 @@ struct LocalBook: Codable, Identifiable, Hashable {
     var seriesChecked: Bool?
     /// Set once Hardcover was asked for the series of a linked book that had none.
     var seriesHardcoverChecked: Bool?
+    /// Folio Sync's lasting name for the book ("t:<author+title>" as first
+    /// seen), so devices still recognise it after its title is edited.
+    var syncKey: String?
+    /// When the details were last edited by hand, for Folio Sync.
+    var metaEditedAt: Date?
+    /// The web address of a cover chosen in Edit Details, for Folio Sync.
+    var coverSourceURL: String?
 
     /// The page count to show: the file's own when it has one, otherwise
     /// the fetched details. Hardcover progress keeps using `hardcoverPages`,

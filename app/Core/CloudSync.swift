@@ -44,6 +44,18 @@ final class FolioCloudSync {
 
     private static let enabledKey = "folio.cloudSync.enabled"
     private static let codeKey = "folio.cloudSync.code"
+    private static let fetchKey = "folio.cloudSync.fetchBooks"
+
+    /// Books added on another device are downloaded here too, from the same
+    /// download sources, since the files themselves are too large to sync.
+    var fetchBooks: Bool {
+        didSet {
+            UserDefaults.standard.set(fetchBooks, forKey: Self.fetchKey)
+            if fetchBooks, isEnabled { requestSync(after: 0) }
+        }
+    }
+    /// Books this device asked the download queue for in the last sync.
+    private(set) var lastFetched = 0
 
     var isEnabled: Bool {
         didSet {
@@ -86,6 +98,7 @@ final class FolioCloudSync {
             code = fresh
         }
         isEnabled = env["FOLIO_SYNC_CODE"] != nil || defaults.bool(forKey: Self.enabledKey)
+        fetchBooks = defaults.object(forKey: Self.fetchKey) as? Bool ?? true
         state = CloudSyncState()
         if let raw = try? Data(contentsOf: stateURL),
            let saved = try? JSONDecoder.folioSync.decode(CloudSyncState.self, from: raw) {
@@ -103,6 +116,11 @@ final class FolioCloudSync {
         guard !started else { return }
         started = true
         LibraryStore.didSave = { [weak self] in self?.localChanged() }
+        LibraryStore.didRemove = { [weak self] book in self?.removedHere(book) }
+        NotificationCenter.default.addObserver(forName: .folioDownloadReady, object: nil, queue: .main) { [weak self] note in
+            guard let job = note.userInfo?["jobID"] as? UUID, let book = note.userInfo?["bookID"] as? UUID else { return }
+            MainActor.assumeIsolated { self?.fetched(job: job, book: book) }
+        }
         requestSync(after: 0)
         timer = Task { [weak self] in
             while !Task.isCancelled {
@@ -168,6 +186,7 @@ final class FolioCloudSync {
         let url = Self.store.appendingPathComponent(CloudSyncBox.slot(for: code))
         do {
             let channel = try await Self.fetch(url, code: code)
+            giveSyncKeys(store)
             let local = CloudSyncMerge.stamp(store.books.map { ($0.id, Self.record($0, store)) }, state: &state, now: Date())
             let peerDocs = channel.devices.filter { $0.key != state.deviceID }.map(\.value)
             let changes = CloudSyncMerge.incoming(local: local, peers: peerDocs, skipping: openBooks)
@@ -183,6 +202,10 @@ final class FolioCloudSync {
                 }
             }
             if !changes.isEmpty { store.save() }
+            for (id, change) in changes {
+                if let meta = change.meta { applyMeta(meta, to: id, store: store); applied += 1 }
+            }
+            lastFetched = fetchMissing(from: peerDocs, store: store)
 
             // Settings: take newer copies from other devices, then stamp what this device holds.
             var values = CloudSyncMerge.stampValues(FolioSyncedValues.current(), state: &state, now: Date())
@@ -201,8 +224,9 @@ final class FolioCloudSync {
                 deviceName: Self.deviceName,
                 platform: Self.platform,
                 savedAt: CloudSyncMerge.wire(Date()),
+                // Every book, so other devices can fetch the ones they lack.
                 books: store.books.compactMap { b in
-                    guard Self.worthSyncing(b), let stamp = state.stamps[b.id] else { return nil }
+                    guard let stamp = state.stamps[b.id] else { return nil }
                     var r = Self.record(b, store)
                     r.updatedAt = stamp.updatedAt
                     return r
@@ -264,18 +288,104 @@ final class FolioCloudSync {
         }
     }
 
-    // MARK: Books ↔ records
+    // MARK: Library downloads and edited details
 
-    static func worthSyncing(_ b: LocalBook) -> Bool {
-        b.progress > 0 || b.status != .none || !b.collections.isEmpty || b.lastOpenedAt != nil
+    /// Gives each book its lasting sync name the first time it is seen.
+    private func giveSyncKeys(_ store: LibraryStore) {
+        var changed = false
+        for i in store.data.books.indices where store.data.books[i].syncKey == nil {
+            let b = store.data.books[i]
+            let t = BookMatch.key(author: b.author, title: b.title)
+            guard !t.isEmpty else { continue }
+            store.data.books[i].syncKey = "t:\(t)"
+            changed = true
+        }
+        if changed { store.save() }
     }
+
+    /// Asks the download queue for EPUBs other devices have and this one
+    /// doesn't. Each book is asked for once: a failed download stays in
+    /// Downloads to retry by hand, and a book removed here isn't fetched back.
+    private func fetchMissing(from peers: [CloudSyncDeviceDoc], store: LibraryStore) -> Int {
+        guard fetchBooks else { return 0 }
+        let localKeys = Set(store.books.flatMap(Self.keys))
+        var skip = state.skipKeys ?? []
+        var jobs = state.fetchJobs ?? [:]
+        var count = 0
+        for r in CloudSyncMerge.missing(localKeys: localKeys, peers: peers, skipping: skip) {
+            skip.formUnion(r.keys)
+            // PDFs and other files are usually the reader's own: no source has them.
+            guard (r.format ?? "epub") == "epub" else { continue }
+            let hc = r.keys.lazy.compactMap { $0.hasPrefix("hc:") ? Int($0.dropFirst(3)) : nil }.first
+            let job = DownloadQueue.shared.enqueue(
+                title: r.title, author: r.author, hardcoverBookID: hc,
+                expectedLanguage: r.language ?? r.meta?.language
+            )
+            if let name = r.keys.first(where: { $0.hasPrefix("t:") }) { jobs[job] = name }
+            count += 1
+        }
+        state.skipKeys = skip
+        state.fetchJobs = jobs
+        if count > 0 { FolioLog.log("Folio Sync: downloading \(count) book(s) from other devices", "sync") }
+        return count
+    }
+
+    /// A book fetched for another device takes that device's sync name, so its
+    /// progress and details follow even when the file's title differs.
+    private func fetched(job: UUID, book: UUID) {
+        guard let name = state.fetchJobs?[job] else { return }
+        state.fetchJobs?[job] = nil
+        let store = LibraryStore.shared
+        if let b = store.book(book), !Self.keys(b).contains(name) {
+            store.update(book) { $0.syncKey = name }
+        }
+        saveState()
+        requestSync(after: 1)
+    }
+
+    private func removedHere(_ book: LocalBook) {
+        var skip = state.skipKeys ?? []
+        skip.formUnion(Self.keys(book))
+        state.skipKeys = skip
+        saveState()
+    }
+
+    /// Takes details edited on another device. The file itself isn't rewritten.
+    private func applyMeta(_ m: CloudSyncMeta, to id: UUID, store: LibraryStore) {
+        guard let before = store.book(id) else { return }
+        store.update(id) { b in
+            if !m.title.isEmpty { b.title = m.title }
+            if !m.author.isEmpty { b.author = m.author }
+            b.summary = m.summary
+            b.publisher = m.publisher
+            b.language = m.language
+            b.isbn = m.isbn
+            b.series = m.series
+            b.seriesIndex = m.seriesIndex
+            b.publishedYear = m.year
+            if let pages = m.pages, pages > 0 { b.hardcoverPages = pages }
+            b.genres = m.genres
+            b.coverSourceURL = m.cover
+            b.metaEditedAt = m.editedAt
+        }
+        guard let cover = m.cover, cover != before.coverSourceURL, let url = URL(string: cover) else { return }
+        Task {
+            guard let png = try? await LibraryStore.downloadCoverPNG(url), store.book(id) != nil else { return }
+            let name = "\(id.uuidString)-meta-\(UUID().uuidString).png"
+            guard (try? png.write(to: store.coversDir.appendingPathComponent(name), options: .atomic)) != nil else { return }
+            store.update(id) { $0.coverFileName = name }
+        }
+    }
+
+    // MARK: Books ↔ records
 
     static func keys(_ b: LocalBook) -> [String] {
         var keys: [String] = []
         if let id = b.hardcoverBookID { keys.append("hc:\(id)") }
         if let isbn = b.isbn?.filter({ $0.isNumber || $0 == "X" }), !isbn.isEmpty { keys.append("isbn:\(isbn)") }
+        if let s = b.syncKey { keys.append(s) }
         let t = BookMatch.key(author: b.author, title: b.title)
-        if !t.isEmpty { keys.append("t:\(t)") }
+        if !t.isEmpty, !keys.contains("t:\(t)") { keys.append("t:\(t)") }
         return keys
     }
 
@@ -287,7 +397,17 @@ final class FolioCloudSync {
             status: b.status.rawValue,
             finishedAt: b.finishedAt.map(CloudSyncMerge.wire),
             lastOpenedAt: b.lastOpenedAt.map(CloudSyncMerge.wire),
-            collections: names, updatedAt: .distantPast
+            collections: names, updatedAt: .distantPast,
+            format: b.format.rawValue,
+            language: b.language,
+            meta: b.metaEditedAt.map { edited in
+                CloudSyncMeta(
+                    title: b.title, author: b.author, summary: b.summary, publisher: b.publisher,
+                    language: b.language, isbn: b.isbn, series: b.series, seriesIndex: b.seriesIndex,
+                    year: b.publishedYear, pages: b.hardcoverPages, genres: b.genres,
+                    cover: b.coverSourceURL, editedAt: CloudSyncMerge.wire(edited)
+                )
+            }
         )
     }
 
