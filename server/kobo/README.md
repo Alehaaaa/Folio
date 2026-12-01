@@ -32,8 +32,9 @@ taking one out (or removing it on the Kobo) takes it off.
 
 ## Limits
 
-Workers KV on the free plan: 1 GB of storage (books are stored there, up to
-25 MB each) and 1,000 writes a day, far more than syncing uses.
+Books and covers go in Workers KV: on the free plan, 1 GB, up to 25 MB a
+book, and 1,000 writes a day (each book sent is two). The library and
+progress live in one Durable Object, which the free plan includes.
 
 The address holds the secret token: anyone with it can see the books you sent.
 Make a new one by deleting `.folio-token` and running `./setup.sh` again.

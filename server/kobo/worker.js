@@ -6,10 +6,10 @@
 // own. Everything else the Kobo asks for (the store, your purchases, sign-in)
 // is passed through to Kobo unchanged, so the store keeps working.
 //
-// Storage is one Workers KV namespace (binding KV):
-//   books        {id: book}       the library Folio sent, with removals kept as tombstones
-//   states       {id: state}      reading progress, written by the Kobo or by Folio
-//   file:<id>    the EPUB          cover:<id>  a JPEG
+// Storage: the library and reading progress live in one Durable Object
+// (binding LIBRARY), which takes one change at a time, so quick updates from
+// the Kobo and Folio never overwrite each other. Book files and covers, which
+// are written once, go in Workers KV (binding KV): file:<id>, cover:<id>.
 // The secret FOLIO_TOKEN guards both doors: the Kobo's endpoint is
 // /kobo/<token>, and Folio sends "Authorization: Bearer <token>" to /folio/.
 
@@ -45,10 +45,50 @@ async function route(request, env) {
 
 // MARK: - Storage
 
-async function readBooks(env) { return (await env.KV.get("books", "json")) || {}; }
-async function readStates(env) { return (await env.KV.get("states", "json")) || {}; }
-const writeBooks = (env, books) => env.KV.put("books", JSON.stringify(books));
-const writeStates = (env, states) => env.KV.put("states", JSON.stringify(states));
+/// The library and progress. Each call runs alone, so a read and its write
+/// can't interleave with another request's.
+export class FolioLibrary {
+  constructor(ctx) { this.storage = ctx.storage; }
+
+  async fetch(request) {
+    const { op, id, value } = await request.json();
+    const books = (await this.storage.get("books")) || {};
+    const states = (await this.storage.get("states")) || {};
+    let result = null;
+    switch (op) {
+      case "snapshot":
+        return Response.json({ books, states });
+      case "details": {
+        const old = books[id] || {};
+        books[id] = { ...old, ...value, id, created: old.created || now(), modified: now(),
+                      removed: false, removedBy: null, size: old.size || 0, hasCover: old.hasCover || false };
+        result = books[id];
+        break;
+      }
+      case "patch":
+        if (!books[id]) return Response.json(null, { status: 404 });
+        books[id] = { ...books[id], ...value, modified: now() };
+        result = books[id];
+        break;
+      case "state":
+        states[id] = { ...(states[id] || {}), ...value, modified: now() };
+        await this.storage.put("states", states);
+        return Response.json(states[id]);
+      default:
+        return Response.json({ error: "Unknown op" }, { status: 400 });
+    }
+    await this.storage.put("books", books);
+    return Response.json(result);
+  }
+}
+
+async function library(env, op, id, value) {
+  const stub = env.LIBRARY.get(env.LIBRARY.idFromName("folio"));
+  const response = await stub.fetch("https://library/", { method: "POST", body: JSON.stringify({ op, id, value }) });
+  return response.status === 404 ? null : response.json();
+}
+
+async function snapshot(env) { return library(env, "snapshot"); }
 const now = () => new Date().toISOString();
 const ms = (iso) => (iso ? Date.parse(iso) : 0);
 
@@ -57,64 +97,42 @@ const ms = (iso) => (iso ? Date.parse(iso) : 0);
 async function folio(request, env, parts) {
   const method = request.method;
   // GET /folio/library: everything Folio needs to sync in one read.
-  if (parts[0] === "library" && method === "GET") {
-    const [books, states] = await Promise.all([readBooks(env), readStates(env)]);
-    return json({ books, states });
-  }
+  if (parts[0] === "library" && method === "GET") return json(await snapshot(env));
   if (parts[0] === "books" && parts[1]) {
     const id = parts[1].toLowerCase();
-    const books = await readBooks(env);
     if (parts.length === 2 && method === "PUT") {
       const body = await request.json();
-      const old = books[id] || {};
-      books[id] = {
-        ...old, ...pick(body, ["title", "author", "description", "language", "publisher", "year", "series", "seriesIndex", "isbn"]),
-        id, created: old.created || now(), modified: now(), removed: false, removedBy: null,
-        size: old.size || 0, hasCover: old.hasCover || false,
-      };
-      await writeBooks(env, books);
-      return json(books[id]);
+      const details = pick(body, ["title", "author", "description", "language", "publisher", "year", "series", "seriesIndex", "isbn"]);
+      return json(await library(env, "details", id, details));
     }
     if (parts.length === 2 && method === "DELETE") {
-      if (books[id]) {
-        books[id] = { ...books[id], removed: true, removedBy: "folio", modified: now() };
-        await Promise.all([writeBooks(env, books), env.KV.delete(`file:${id}`), env.KV.delete(`cover:${id}`)]);
-      }
+      await library(env, "patch", id, { removed: true, removedBy: "folio" });
+      await Promise.all([env.KV.delete(`file:${id}`), env.KV.delete(`cover:${id}`)]);
       return new Response(null, { status: 204 });
     }
     if (parts[2] === "file" && method === "PUT") {
-      if (!books[id]) return json({ error: "Send the book's details first" }, 404);
       const data = await request.arrayBuffer();
       if (data.byteLength > 25 * 1024 * 1024) return json({ error: "Books over 25 MB don't fit" }, 413);
       await env.KV.put(`file:${id}`, data);
-      books[id] = { ...books[id], size: data.byteLength, modified: now() };
-      await writeBooks(env, books);
-      return json(books[id]);
+      const book = await library(env, "patch", id, { size: data.byteLength });
+      return book ? json(book) : json({ error: "Send the book's details first" }, 404);
     }
     if (parts[2] === "cover" && method === "PUT") {
-      if (!books[id]) return json({ error: "Send the book's details first" }, 404);
       await env.KV.put(`cover:${id}`, await request.arrayBuffer());
-      books[id] = { ...books[id], hasCover: true, modified: now() };
-      await writeBooks(env, books);
-      return json(books[id]);
+      const book = await library(env, "patch", id, { hasCover: true });
+      return book ? json(book) : json({ error: "Send the book's details first" }, 404);
     }
   }
   // PUT /folio/states/<id>: Folio's progress, for the Kobo to pick up.
   if (parts[0] === "states" && parts[1] && method === "PUT") {
     const id = parts[1].toLowerCase();
     const body = await request.json();
-    const states = await readStates(env);
-    const old = states[id] || {};
-    states[id] = {
-      ...old,
+    return json(await library(env, "state", id, {
       percent: clampPercent(body.percent),
-      status: ["ReadyToRead", "Reading", "Finished"].includes(body.status) ? body.status : (old.status || "Reading"),
+      status: ["ReadyToRead", "Reading", "Finished"].includes(body.status) ? body.status : "Reading",
       location: body.location || null,
-      modified: now(),
       by: "folio",
-    };
-    await writeStates(env, states);
-    return json(states[id]);
+    }));
   }
   return json({ error: "Not found" }, 404);
 }
@@ -140,19 +158,15 @@ async function kobo(request, env, parts, base, url) {
   }
   if (parts[0] === "v1" && parts[1] === "library" && parts[2] && parts[2] !== "tags" && parts[2] !== "sync") {
     const id = parts[2].toLowerCase();
-    const books = await readBooks(env);
+    const { books, states } = await snapshot(env);
     const book = books[id];
     if (book && !book.removed) {
       if (parts[3] === "metadata" && method === "GET") return json([metadata(book, base)]);
-      if (parts[3] === "state" && method === "GET") {
-        const states = await readStates(env);
-        return json([readingState(book, states[id])]);
-      }
-      if (parts[3] === "state" && method === "PUT") return putState(request, env, book);
+      if (parts[3] === "state" && method === "GET") return json([readingState(book, states[id])]);
+      if (parts[3] === "state" && method === "PUT") return putState(request, env, book, states[id]);
       if (parts.length === 3 && method === "DELETE") {
-        // Removed on the Kobo: it stays in Folio, and isn't sent again.
-        books[id] = { ...book, removed: true, removedBy: "kobo", modified: now() };
-        await writeBooks(env, books);
+        // Removed on the Kobo: Folio takes it out of its Kobo collection.
+        await library(env, "patch", id, { removed: true, removedBy: "kobo" });
         return new Response(null, { status: 204 });
       }
     }
@@ -228,7 +242,7 @@ const writeToken = (token) => btoa(JSON.stringify(token));
 
 async function librarySync(request, env, base, url) {
   const token = readToken(request);
-  const [books, states] = await Promise.all([readBooks(env), readStates(env)]);
+  const { books, states } = await snapshot(env);
   // Ordered by (time, id), so books changed in the same millisecond page cleanly.
   const after = (b) => ms(b.modified) > token.books || (ms(b.modified) === token.books && b.id > (token.bookId || ""));
   const changed = Object.values(books)
@@ -359,17 +373,16 @@ function readingState(book, state) {
   return result;
 }
 
-async function putState(request, env, book) {
+async function putState(request, env, book, current) {
   let body;
   try { body = await request.json(); } catch { return json({ error: "Malformed request" }, 400); }
   const incoming = body && Array.isArray(body.ReadingStates) ? body.ReadingStates[0] : null;
   if (!incoming) return json({ error: "Malformed request data is missing 'ReadingStates' key" }, 400);
-  const states = await readStates(env);
-  const state = { ...(states[book.id] || {}) };
+  const state = {};
   const result = { EntitlementId: book.id };
   if (incoming.CurrentBookmark) {
     const b = incoming.CurrentBookmark;
-    if (b.ProgressPercent != null) state.percent = clampPercent(b.ProgressPercent);
+    state.percent = b.ProgressPercent != null ? clampPercent(b.ProgressPercent) : (current?.percent ?? 0);
     if (b.ContentSourceProgressPercent != null) state.sourcePercent = clampPercent(b.ContentSourceProgressPercent);
     state.location = b.Location || null;
     result.CurrentBookmarkResult = { Result: "Success" };
@@ -384,10 +397,8 @@ async function putState(request, env, book) {
     state.status = incoming.StatusInfo.Status;
     result.StatusInfoResult = { Result: "Success" };
   }
-  state.modified = now();
   state.by = "kobo";
-  states[book.id] = state;
-  await writeStates(env, states);
+  await library(env, "state", book.id, state);
   return json({ RequestResult: "Success", UpdateResults: [result] });
 }
 

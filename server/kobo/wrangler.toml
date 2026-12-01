@@ -5,4 +5,13 @@ compatibility_date = "2025-06-01"
 # Created by setup.sh (wrangler kv namespace create KV); it fills in the id.
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_WITH_KV_ID"
+id = "d6d8ea1e69244a10acbf6ce3939a1e6b"
+
+# The library and progress: one Durable Object on the free plan's SQLite storage.
+[[durable_objects.bindings]]
+name = "LIBRARY"
+class_name = "FolioLibrary"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FolioLibrary"]

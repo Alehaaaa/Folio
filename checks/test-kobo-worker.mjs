@@ -1,6 +1,6 @@
 // Folio Kobo Worker: Folio sends a book and progress, a Kobo syncs, reads it,
 // reports progress back, and Folio sees it. The Kobo store is faked.
-import worker from "../server/kobo/worker.js";
+import worker, { FolioLibrary } from "../server/kobo/worker.js";
 
 let failures = 0;
 const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) failures++; };
@@ -17,6 +17,16 @@ const env = {
     async put(key, value) { kv.set(key, value); },
     async delete(key) { kv.delete(key); },
   },
+};
+// One Durable Object, with storage that hands out copies like the real one.
+const stored = new Map();
+const libraryObject = new FolioLibrary({ storage: {
+  async get(key) { return stored.has(key) ? structuredClone(stored.get(key)) : undefined; },
+  async put(key, value) { stored.set(key, structuredClone(value)); },
+} });
+env.LIBRARY = {
+  idFromName: (name) => name,
+  get: () => ({ fetch: (url, init) => libraryObject.fetch(new Request(url, init)) }),
 };
 const storeCalls = [];
 globalThis.fetch = async (url, init = {}) => {
