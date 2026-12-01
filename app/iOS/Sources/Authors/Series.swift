@@ -141,6 +141,72 @@ struct FolioMobileSeriesView: View {
     }
 
     var body: some View {
+        pageContent
+        .navigationTitle(route.name)
+        .folioScreen()
+        .folioPageHeader(route.name) {
+            let isSaved = saved.isSaved(route.id)
+            FolioHeaderIcon(symbol: isSaved ? "bookmark.fill" : "bookmark", label: isSaved ? "Saved" : "Save Series") {
+                saved.toggle(savedItem)
+            }
+            .accessibilityIdentifier("folio.saveSeries")
+        }
+        .task(id: route.id) { await HCPriority.$foreground.withValue(true) { await load() } }
+    }
+
+    private var mainTitle: String { main.count == 1 ? "1 book" : "\(main.count) books" }
+    private var companionsTitle: String { main.isEmpty ? "Books" : "Also in this series" }
+
+    #if os(macOS)
+    /// On the Mac the page sits in Discover's column, like every other page:
+    /// a grouped List there runs edge to edge and pushes the title off its place.
+    private var pageContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                if entries.isEmpty {
+                    if loading {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                    } else if let failure {
+                        Text(failure).foregroundStyle(FolioTheme.muted)
+                    }
+                }
+                if !main.isEmpty { macSection(mainTitle, main) }
+                if !companions.isEmpty { macSection(companionsTitle, companions) }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 30)
+            .folioPageColumn()
+        }
+    }
+
+    private func macSection(_ title: String, _ books: [HCSeriesBook]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.folioDisplay(.title2))
+                .foregroundStyle(FolioTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(Array(books.enumerated()), id: \.element.id) { index, entry in
+                    if index > 0 { Divider().padding(.leading, 104) }
+                    NavigationLink(value: entry.book) {
+                        row(entry)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(entry.book.id == route.currentBookID ? FolioTheme.sage : .clear)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .folioRemoteBookContextMenu(entry.book)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: FolioTheme.panelRadius, style: .continuous))
+            .folioCard(cornerRadius: FolioTheme.panelRadius)
+        }
+    }
+    #else
+    private var pageContent: some View {
         List {
             if entries.isEmpty {
                 if loading {
@@ -153,26 +219,17 @@ struct FolioMobileSeriesView: View {
                 Section {
                     ForEach(main) { entry in bookLink(entry) }
                 } header: {
-                    Text(main.count == 1 ? "1 book" : "\(main.count) books")
+                    Text(mainTitle)
                 }
             }
             if !companions.isEmpty {
-                Section(main.isEmpty ? "Books" : "Also in this series") {
+                Section(companionsTitle) {
                     ForEach(companions) { entry in bookLink(entry) }
                 }
             }
         }
-        .navigationTitle(route.name)
-        .folioScreen()
-        .folioPageHeader(route.name) {
-            let isSaved = saved.isSaved(route.id)
-            FolioHeaderIcon(symbol: isSaved ? "bookmark.fill" : "bookmark", label: isSaved ? "Saved" : "Save Series") {
-                saved.toggle(savedItem)
-            }
-            .accessibilityIdentifier("folio.saveSeries")
-        }
-        .task(id: route.id) { await HCPriority.$foreground.withValue(true) { await load() } }
     }
+    #endif
 
     /// Wikidata series (negative ids) come with Open Library's books and need no account;
     /// series only Hardcover knows go through its paced client. Either way the list is
@@ -206,6 +263,7 @@ struct FolioMobileSeriesView: View {
             row(entry)
         }
         .listRowBackground(entry.book.id == route.currentBookID ? FolioTheme.sage : FolioTheme.surface)
+        .folioRemoteBookContextMenu(entry.book)
     }
 
     private func row(_ entry: HCSeriesBook) -> some View {

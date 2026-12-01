@@ -363,6 +363,7 @@ struct FolioMobileAuthorView: View {
                                 FolioMobileBookTile(book: book).frame(width: 118)
                             }
                             .buttonStyle(.plain)
+                            .folioBookContextMenu(book)
                         }
                     }
                 }

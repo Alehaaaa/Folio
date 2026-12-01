@@ -41,7 +41,9 @@ struct FolioMobileRemoteBookTile: View {
                 }
                 // A long press lifts the cover alone, as it is, over the blurred screen.
                 .modifier(FolioCoverMenuShape())
+                #if os(iOS)
                 .modifier(FolioRemoteTileMenu(book: original, entry: entry, changed: changed))
+                #endif
 
                 FolioTileCaption(title: book.title,
                                  caption: book.authors.isEmpty ? "Unknown author" : book.authors,
@@ -55,6 +57,10 @@ struct FolioMobileRemoteBookTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        #if os(macOS)
+        // A right click anywhere on the tile, title included, opens its menu.
+        .modifier(FolioRemoteTileMenu(book: original, entry: entry, changed: changed))
+        #endif
         // On Home, it can be dragged onto the shelf.
         .modifier(FolioNookDragSource(book: original))
         .accessibilityElement(children: .combine)

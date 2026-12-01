@@ -1165,6 +1165,7 @@ struct FolioMobileBookDetail: View {
             .frame(width: 92, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .folioRemoteBookContextMenu(entry.book)
         .disabled(isCurrent)
         .id(entry.book.id)
         .accessibilityLabel("\(entry.position.map { "Book \($0.formatted()), " } ?? "")\(entry.book.title)")

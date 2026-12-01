@@ -335,6 +335,7 @@ struct FolioMobileReadingActivity: View {
                                     .shadow(color: .black.opacity(0.12), radius: 4, x: 1, y: 3)
                             }
                             .buttonStyle(.plain)
+                            .folioBookContextMenu(book)
                             .accessibilityLabel(book.title)
                         }
                     }
