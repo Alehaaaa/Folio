@@ -133,6 +133,8 @@ final class FolioCloudSync {
     @ObservationIgnored private var lastPushed: CloudSyncDeviceDoc?
     @ObservationIgnored private var lastPushAt = Date.distantPast
     @ObservationIgnored private var started = false
+    /// Files are waiting to go to or come from another device.
+    @ObservationIgnored private var transfersPending = false
 
     private var stateURL: URL { LibraryStore.shared.baseDir.appendingPathComponent("sync-state.json") }
 
@@ -186,10 +188,12 @@ final class FolioCloudSync {
             MainActor.assumeIsolated { self?.settingsChanged() }
         }
         requestSync(after: 0)
-        // Changes from other devices arrive within half a minute while the app is open.
+        // Changes from other devices arrive within 15 seconds while the app
+        // is open, and every few seconds while books are on their way.
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                let wait: UInt64 = (self?.transfersPending ?? false) ? 4 : 15
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
                 await self?.syncNow()
             }
         }
@@ -216,10 +220,10 @@ final class FolioCloudSync {
         requestSync(after: 0)
     }
 
-    /// Reading saves every page turn: those changes go out at most every 20 seconds.
+    /// Reading saves every page turn: those changes go out at most every 5 seconds.
     func localChanged() {
         guard isEnabled, pending == nil else { return }
-        let wait = max(2, 20 - Date().timeIntervalSince(lastPushAt))
+        let wait = max(1, 5 - Date().timeIntervalSince(lastPushAt))
         requestSync(after: wait)
     }
 
@@ -295,12 +299,6 @@ final class FolioCloudSync {
             }
             applied += removeRemovedElsewhere(peerDocs, store: store)
             lastFetched = fetchMissing(from: peerDocs, store: store)
-            await uploadPickedCovers(store: store, code: code)
-            if let dav {
-                await uploadLibrary(dav, peers: peerDocs, store: store)
-            } else {
-                await offerWantedFiles(peerDocs, store: store, code: code)
-            }
 
             // Settings: take newer copies from other devices, then stamp what this device holds.
             var values = CloudSyncMerge.stampValues(FolioSyncedValues.current(), state: &state, now: Date())
@@ -314,7 +312,6 @@ final class FolioCloudSync {
                 applied += 1
             }
             lastApplied = applied
-            await syncPictures(in: values.values.map(\.json), code: code)
 
             let mine = CloudSyncDeviceDoc(
                 deviceName: Self.deviceName,
@@ -345,7 +342,6 @@ final class FolioCloudSync {
                 lastPushed = mine
                 lastPushAt = Date()
             }
-            await takeOfferedFiles(peerDocs, store: store, code: code)
             peers = channel.devices.filter { $0.key != state.deviceID }
                 .map { (name: $0.value.deviceName, platform: $0.value.platform, savedAt: $0.value.savedAt) }
                 .sorted { $0.savedAt > $1.savedAt }
@@ -353,6 +349,28 @@ final class FolioCloudSync {
             lastSync = Date()
             lastError = nil
             if applied > 0 { FolioLog.log("Folio Sync: updated \(applied) book(s) from another device", "sync") }
+
+            // Files come after the small document is out, so progress, details
+            // and settings reach the other devices first. New offers and covers
+            // go out in a quick second round.
+            let offersBefore = state.offers ?? [:]
+            let coversSent = await uploadPickedCovers(store: store, code: code)
+            if let dav {
+                await uploadLibrary(dav, peers: peerDocs, store: store)
+            } else {
+                await offerWantedFiles(peerDocs, store: store, code: code)
+            }
+            await syncPictures(in: values.values.map(\.json), code: code)
+            await takeOfferedFiles(peerDocs, store: store, code: code)
+            saveState()
+            // While books are on their way, check back in seconds, not half a minute.
+            let theyWant = Set(peerDocs.flatMap { $0.wants ?? [] })
+            let localNames = Set(store.books.flatMap(Self.keys))
+            let owed = theyWant.contains { localNames.contains($0) && state.offers?[$0] == nil }
+            // Waiting on a device that's around (it wrote in the last two minutes).
+            let someoneAround = peerDocs.contains { $0.savedAt > Date().addingTimeInterval(-120) }
+            transfersPending = owed || (state.wants?.isEmpty == false && someoneAround)
+            if coversSent || (state.offers ?? [:]) != offersBefore { requestSync(after: 1) }
         } catch {
             lastError = error is URLError ? "Offline" : error.localizedDescription
             FolioLog.log("Folio Sync failed: \(error.localizedDescription)", "sync")
@@ -527,7 +545,7 @@ final class FolioCloudSync {
     /// the book from the download sources instead.
     static let largestSharedFile = 40 * 1024 * 1024
     /// How much one round sends, so each sync stays short; the rest follows next round.
-    static let sendPerRound = 8 * 1024 * 1024
+    static let sendPerRound = 24 * 1024 * 1024
 
     /// Puts the file of each book another device asked for in the store, and
     /// clears files nobody waits for any more. A file that can't be sent is
@@ -536,9 +554,8 @@ final class FolioCloudSync {
         let wanted = Set(peers.flatMap { $0.wants ?? [] })
         var offers = state.offers ?? [:]
         for (name, offer) in offers where !wanted.contains(name) {
-            for i in 0..<offer.chunks {
-                try? await Self.putText("", slot: CloudSyncBox.fileSlot(code: code, name: name, index: i))
-            }
+            let slots = (0..<offer.chunks).map { CloudSyncBox.fileSlot(code: code, name: name, index: $0) }
+            _ = try? await Self.inParallel(slots.count) { i in try await Self.putText("", slot: slots[i]) }
             offers[name] = nil
         }
         var sent = 0
@@ -554,9 +571,8 @@ final class FolioCloudSync {
                 continue
             }
             do {
-                for (i, chunk) in chunks.enumerated() {
-                    try await Self.putText(chunk, slot: CloudSyncBox.fileSlot(code: code, name: name, index: i))
-                }
+                let slots = (0..<chunks.count).map { CloudSyncBox.fileSlot(code: code, name: name, index: $0) }
+                _ = try await Self.inParallel(chunks.count) { i in try await Self.putText(chunks[i], slot: slots[i]) }
                 offers[name] = CloudSyncFile(chunks: chunks.count, size: data.count, sha: CloudSyncBox.sha(data),
                                              fileName: file.lastPathComponent, offeredAt: CloudSyncMerge.wire(Date()))
                 sent += data.count
@@ -582,10 +598,8 @@ final class FolioCloudSync {
                     data = bytes
                 } else {
                     guard dav == nil else { continue }
-                    var chunks: [String] = []
-                    for i in 0..<offer.chunks {
-                        chunks.append(try await Self.getText(slot: CloudSyncBox.fileSlot(code: code, name: name, index: i)))
-                    }
+                    let slots = (0..<offer.chunks).map { CloudSyncBox.fileSlot(code: code, name: name, index: $0) }
+                    let chunks = try await Self.inParallel(slots.count) { i in try await Self.getText(slot: slots[i]) }
                     data = try CloudSyncBox.join(chunks, code: code)
                 }
                 guard CloudSyncBox.sha(data) == offer.sha else { continue }
@@ -612,7 +626,9 @@ final class FolioCloudSync {
 
     /// A cover picked from Files goes in its own slot as a small JPEG, so the
     /// edited details can point other devices at it.
-    private func uploadPickedCovers(store: LibraryStore, code: String) async {
+    @discardableResult
+    private func uploadPickedCovers(store: LibraryStore, code: String) async -> Bool {
+        var sent = false
         for b in store.books where b.coverSourceURL == Self.pendingCover {
             guard let cover = store.coverURL(b), let jpeg = FolioCoverThumbnail.jpeg(cover) else { continue }
             let id = UUID().uuidString
@@ -622,13 +638,38 @@ final class FolioCloudSync {
                     $0.coverSourceURL = Self.coverScheme + id
                     $0.metaEditedAt = Date()
                 }
+                sent = true
             } catch {
                 FolioLog.log("Folio Sync: couldn't send a cover: \(error.localizedDescription)", "sync")
             }
         }
+        return sent
     }
 
     // MARK: Where things are stored
+
+    /// Runs `work` for 0..<count, a few at a time, keeping the results in order.
+    nonisolated static func inParallel<T: Sendable>(_ count: Int, limit: Int = 6,
+                                                    _ work: @escaping @Sendable (Int) async throws -> T) async throws -> [T] {
+        try await withThrowingTaskGroup(of: (Int, T).self) { group in
+            var results = [T?](repeating: nil, count: count)
+            var next = 0
+            while next < min(limit, count) {
+                let i = next
+                next += 1
+                group.addTask { (i, try await work(i)) }
+            }
+            while let (i, result) = try await group.next() {
+                results[i] = result
+                if next < count {
+                    let j = next
+                    next += 1
+                    group.addTask { (j, try await work(j)) }
+                }
+            }
+            return results.compactMap { $0 }
+        }
+    }
 
     private func loadChannel(_ url: URL, code: String) async throws -> CloudSyncChannel {
         if let dav { return try await dav.loadChannel() }
@@ -663,9 +704,11 @@ final class FolioCloudSync {
     private func uploadLibrary(_ dav: FolioWebDAV, peers: [CloudSyncDeviceDoc], store: LibraryStore) async {
         var offers = state.offers ?? [:]
         var uploads = state.davUploads ?? [:]
-        var budget = 150 * 1024 * 1024
+        var budget = 200 * 1024 * 1024
         var here = Set<String>()
         let fm = FileManager.default
+        struct Job: Sendable { let name: String; let title: String; let file: URL; let signature: String; let path: String }
+        var jobs: [Job] = []
         for b in store.books {
             guard let name = Self.keys(b).first(where: { $0.hasPrefix("t:") }) else { continue }
             here.insert(name)
@@ -684,21 +727,33 @@ final class FolioCloudSync {
                 uploads[name] = signature
                 continue
             }
-            guard budget > 0, let data = try? Data(contentsOf: file) else { continue }
-            let path = FolioWebDAV.bookPath(name: name, fileName: file.lastPathComponent)
-            do {
-                try await dav.put(path, data)
-                if let old = offers[name]?.path, old != path { try? await dav.delete(old) }
-                offers[name] = CloudSyncFile(chunks: 1, size: data.count, sha: CloudSyncBox.sha(data),
-                                             fileName: file.lastPathComponent, offeredAt: CloudSyncMerge.wire(Date()), path: path)
-                uploads[name] = signature
-                budget -= data.count
-                FolioLog.log("Folio Sync: put \(b.title) on the WebDAV server", "sync")
-            } catch {
-                FolioLog.log("Folio Sync: couldn't put \(b.title) on the WebDAV server: \(error.localizedDescription)", "sync")
-                break
-            }
+            guard budget > 0 else { continue }
+            budget -= size
+            jobs.append(Job(name: name, title: b.title, file: file, signature: signature,
+                            path: FolioWebDAV.bookPath(name: name, fileName: file.lastPathComponent)))
         }
+        // A few at a time: a whole library goes up in a minute or two.
+        let sent = (try? await Self.inParallel(jobs.count, limit: 4) { i -> CloudSyncFile? in
+            let job = jobs[i]
+            guard let data = try? Data(contentsOf: job.file) else { return nil }
+            do {
+                try await dav.put(job.path, data)
+                return CloudSyncFile(chunks: 1, size: data.count, sha: CloudSyncBox.sha(data),
+                                     fileName: job.file.lastPathComponent, offeredAt: CloudSyncMerge.wire(Date()), path: job.path)
+            } catch {
+                FolioLog.log("Folio Sync: couldn't put \(job.title) on the WebDAV server: \(error.localizedDescription)", "sync")
+                return nil
+            }
+        }) ?? []
+        var count = 0
+        for (job, offer) in zip(jobs, sent) {
+            guard let offer else { continue }
+            if let old = offers[job.name]?.path, old != job.path { try? await dav.delete(old) }
+            offers[job.name] = offer
+            uploads[job.name] = job.signature
+            count += 1
+        }
+        if count > 0 { FolioLog.log("Folio Sync: put \(count) book(s) on the WebDAV server", "sync") }
         // Books removed here: their file goes unless another device still offers it.
         let stillOffered = Set(peers.flatMap { ($0.files ?? [:]).values.compactMap(\.path) })
         for (name, offer) in offers where !here.contains(name) {

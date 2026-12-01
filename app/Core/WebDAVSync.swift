@@ -116,10 +116,32 @@ struct FolioWebDAV: Sendable {
         try await makeFolders(for: "Books/x")
     }
 
+    /// The last document read, by its ETag, so an unchanged one isn't downloaded again.
+    private final class DocumentCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [URL: (etag: String, channel: CloudSyncChannel)] = [:]
+        func get(_ url: URL) -> (etag: String, channel: CloudSyncChannel)? { lock.withLock { entries[url] } }
+        func set(_ url: URL, _ value: (etag: String, channel: CloudSyncChannel)?) { lock.withLock { entries[url] = value } }
+    }
+    private static let cache = DocumentCache()
+
     func loadChannel() async throws -> CloudSyncChannel {
-        guard let data = try await get(Self.document), !data.isEmpty else { return CloudSyncChannel() }
+        let address = url(Self.document)
+        var r = request("GET", address)
+        let cached = Self.cache.get(address)
+        if let cached { r.setValue(cached.etag, forHTTPHeaderField: "If-None-Match") }
+        let (body, response) = try await Self.session.data(for: r)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 304, let cached { return cached.channel }
+        if status == 404 { return CloudSyncChannel() }
+        guard (200..<300).contains(status) else { throw Failure(status: status) }
+        let etag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
+        guard !body.isEmpty else { return CloudSyncChannel() }
+        let data = body
         do {
-            return try JSONDecoder.folioSync.decode(CloudSyncChannel.self, from: data)
+            let channel = try JSONDecoder.folioSync.decode(CloudSyncChannel.self, from: data)
+            Self.cache.set(address, etag.map { (etag: $0, channel: channel) })
+            return channel
         } catch {
             FolioLog.log("Folio Sync: the WebDAV document was unreadable, rewriting it", "sync")
             return CloudSyncChannel()
