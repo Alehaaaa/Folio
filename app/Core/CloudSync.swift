@@ -133,6 +133,8 @@ final class FolioCloudSync {
     @ObservationIgnored private var lastPushed: CloudSyncDeviceDoc?
     @ObservationIgnored private var lastPushAt = Date.distantPast
     @ObservationIgnored private var started = false
+    /// Which copy of its file each library book has (hash, when, edited).
+    @ObservationIgnored private var fileIDs: [UUID: CloudSyncFileID] = [:]
     /// Files are waiting to go to or come from another device.
     @ObservationIgnored private var transfersPending = false
 
@@ -279,6 +281,7 @@ final class FolioCloudSync {
             }
             let channel = try await loadChannel(url, code: code)
             giveSyncKeys(store)
+            await refreshFileIDs(store)
             let local = CloudSyncMerge.stamp(store.books.map { ($0.id, Self.record($0, store)) }, state: &state, now: Date())
             let peerDocs = channel.devices.filter { $0.key != state.deviceID }.map(\.value)
             let changes = CloudSyncMerge.incoming(local: local, peers: peerDocs, skipping: openBooks)
@@ -299,6 +302,7 @@ final class FolioCloudSync {
             }
             applied += removeRemovedElsewhere(peerDocs, store: store)
             lastFetched = fetchMissing(from: peerDocs, store: store)
+            reconcileFiles(peerDocs, store: store)
 
             // Settings: take newer copies from other devices, then stamp what this device holds.
             var values = CloudSyncMerge.stampValues(FolioSyncedValues.current(), state: &state, now: Date())
@@ -322,6 +326,7 @@ final class FolioCloudSync {
                     guard let stamp = state.stamps[b.id] else { return nil }
                     var r = Self.record(b, store)
                     r.updatedAt = stamp.updatedAt
+                    r.file = fileIDs[b.id]
                     return r
                 }.sorted { $0.updatedAt > $1.updatedAt },
                 values: values.isEmpty ? nil : values,
@@ -446,7 +451,8 @@ final class FolioCloudSync {
         }
         // Wants met some other way, or for books no device has any more.
         let offered = Set(peers.flatMap(\.books).flatMap(\.keys))
-        wants = wants.filter { !localKeys.contains($0) && offered.contains($0) }
+        let replacing = Set((state.replacing ?? [:]).keys)
+        wants = wants.filter { replacing.contains($0) || (!localKeys.contains($0) && offered.contains($0)) }
         since = since.filter { wants.contains($0.key) }
         state.skipKeys = skip
         state.wants = wants
@@ -459,7 +465,7 @@ final class FolioCloudSync {
     /// nobody sent for hours (the other device stays closed), come from the
     /// download sources instead.
     private func fallBackToSources(_ peers: [CloudSyncDeviceDoc]) -> Int {
-        let picks = CloudSyncMerge.fallbacks(wants: state.wants ?? [], since: state.wantSince ?? [:],
+        let picks = CloudSyncMerge.fallbacks(wants: (state.wants ?? []).subtracting((state.replacing ?? [:]).keys), since: state.wantSince ?? [:],
                                              tried: state.sourceTried ?? [], peers: peers, now: Date())
         guard !picks.isEmpty else { return 0 }
         var tried = state.sourceTried ?? []
@@ -478,6 +484,80 @@ final class FolioCloudSync {
         state.fetchJobs = jobs
         FolioLog.log("Folio Sync: downloading \(picks.count) book(s) no device could send", "sync")
         return picks.count
+    }
+
+    // MARK: One copy of each file
+
+    static func syncName(_ b: LocalBook) -> String? { keys(b).first(where: { $0.hasPrefix("t:") }) }
+
+    /// Hashes each library file once (again only when it changes), off the main thread.
+    private func refreshFileIDs(_ store: LibraryStore) async {
+        let fm = FileManager.default
+        var known = state.fileShas ?? [:]
+        var todo: [(sig: String, file: URL)] = []
+        var sigs: [UUID: (sig: String, size: Int)] = [:]
+        for b in store.books {
+            let file = store.fileURL(b)
+            guard let attrs = try? fm.attributesOfItem(atPath: file.path),
+                  (attrs[.type] as? FileAttributeType) == .typeRegular else { continue }
+            let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
+            let changed = Int((attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
+            let sig = "\(b.id.uuidString)|\(size)|\(changed)"
+            sigs[b.id] = (sig, size)
+            if known[sig] == nil { todo.append((sig, file)) }
+        }
+        if !todo.isEmpty {
+            let jobs = todo
+            let hashed = (try? await Self.inParallel(jobs.count, limit: 3) { i -> String? in
+                (try? Data(contentsOf: jobs[i].file, options: .mappedIfSafe)).map(CloudSyncBox.sha)
+            }) ?? []
+            for (job, sha) in zip(jobs, hashed) { if let sha { known[job.sig] = sha } }
+        }
+        let live = Set(sigs.values.map(\.sig))
+        state.fileShas = known.filter { live.contains($0.key) }
+        var ids: [UUID: CloudSyncFileID] = [:]
+        for b in store.books {
+            guard let (sig, size) = sigs[b.id], let sha = known[sig] else { continue }
+            ids[b.id] = CloudSyncFileID(sha: sha, size: size, custom: b.fileCustom == true ? true : nil,
+                                        at: CloudSyncMerge.wire(b.fileSetAt ?? b.addedAt))
+        }
+        fileIDs = ids
+    }
+
+    /// A book here whose file another device has a winning copy of asks for
+    /// that copy, so every device ends up with the same file and cover.
+    private func reconcileFiles(_ peers: [CloudSyncDeviceDoc], store: LibraryStore) {
+        guard fetchBooks else { return }
+        var replacing = state.replacing ?? [:]
+        var wants = state.wants ?? []
+        var since = state.wantSince ?? [:]
+        var stillNeeded = Set<String>()
+        for b in store.books where !openBooks.contains(b.id) {
+            guard let name = Self.syncName(b), let mine = fileIDs[b.id],
+                  let best = CloudSyncMerge.bestFile(name: name, peers: peers),
+                  best.sha != mine.sha, CloudSyncMerge.fileBeats(best, mine) else { continue }
+            stillNeeded.insert(name)
+            if replacing[name] != best {
+                replacing[name] = best
+                FolioLog.log("Folio Sync: \(b.title) has a better copy on another device", "sync")
+            }
+            wants.insert(name)
+            if since[name] == nil { since[name] = Date() }
+        }
+        for name in replacing.keys where !stillNeeded.contains(name) {
+            replacing[name] = nil
+            if store.books.contains(where: { Self.syncName($0) == name }) { wants.remove(name); since[name] = nil }
+        }
+        state.replacing = replacing
+        state.wants = wants
+        state.wantSince = since
+    }
+
+    /// This device's copy is the one to send: no other device has a better one.
+    private func holdsWinningCopy(_ b: LocalBook, name: String, peers: [CloudSyncDeviceDoc]) -> Bool {
+        guard let mine = fileIDs[b.id] else { return true }
+        guard let best = CloudSyncMerge.bestFile(name: name, peers: peers) else { return true }
+        return best.sha == mine.sha || !CloudSyncMerge.fileBeats(best, mine)
     }
 
     /// A book fetched for another device takes that device's sync name, so its
@@ -559,8 +639,10 @@ final class FolioCloudSync {
             offers[name] = nil
         }
         var sent = 0
-        for name in wanted.sorted() where offers[name] == nil && sent < Self.sendPerRound {
-            guard let book = store.books.first(where: { Self.keys($0).contains(name) }) else { continue }
+        for name in wanted.sorted() where sent < Self.sendPerRound {
+            guard let book = store.books.first(where: { Self.keys($0).contains(name) }),
+                  holdsWinningCopy(book, name: name, peers: peers) else { continue }
+            if let offer = offers[name], offer.chunks == 0 || offer.sha == fileIDs[book.id]?.sha { continue }
             let file = store.fileURL(book)
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory), !isDirectory.boolValue,
@@ -589,8 +671,16 @@ final class FolioCloudSync {
     private func takeOfferedFiles(_ peers: [CloudSyncDeviceDoc], store: LibraryStore, code: String) async {
         guard var wants = state.wants, !wants.isEmpty else { return }
         for name in wants.sorted() {
-            guard let offer = peers.lazy.compactMap({ $0.files?[name] }).first(where: { $0.chunks > 0 }) else { continue }
-            if store.books.contains(where: { Self.keys($0).contains(name) }) { wants.remove(name); continue }
+            let target = state.replacing?[name] ?? CloudSyncMerge.bestFile(name: name, peers: peers)
+            let offers = peers.compactMap { $0.files?[name] }.filter { $0.chunks > 0 }
+            guard let offer = offers.first(where: { $0.sha == target?.sha }) ?? (state.replacing?[name] == nil ? offers.first : nil)
+            else { continue }
+            let existing = store.books.first(where: { Self.syncName($0) == name })
+            // Already here, and not waiting for a better copy: nothing to take.
+            if state.replacing?[name] == nil, store.books.contains(where: { Self.keys($0).contains(name) }) {
+                wants.remove(name)
+                continue
+            }
             do {
                 let data: Data
                 if let path = offer.path {
@@ -603,13 +693,29 @@ final class FolioCloudSync {
                     data = try CloudSyncBox.join(chunks, code: code)
                 }
                 guard CloudSyncBox.sha(data) == offer.sha else { continue }
+                if let existing, let target = state.replacing?[name] {
+                    guard !openBooks.contains(existing.id) else { continue }
+                    try await store.replaceFile(existing.id, with: data, setAt: target.at, custom: target.custom == true)
+                    wants.remove(name)
+                    state.wantSince?[name] = nil
+                    state.replacing?[name] = nil
+                    FolioLog.log("Folio Sync: \(existing.title) now has the same file as your other devices", "sync")
+                    continue
+                }
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: folder) }
                 let file = folder.appendingPathComponent(offer.fileName)
                 try data.write(to: file)
                 let id = try await store.importBook(file)
-                if let b = store.book(id), !Self.keys(b).contains(name) { store.update(id) { $0.syncKey = name } }
+                store.update(id) { b in
+                    if !Self.keys(b).contains(name) { b.syncKey = name }
+                    // The same copy as the device that sent it, made when it was.
+                    if offer.sha == target?.sha, let target {
+                        b.fileSetAt = target.at
+                        b.fileCustom = target.custom == true ? true : nil
+                    }
+                }
                 wants.remove(name)
                 state.wantSince?[name] = nil
                 var skip = state.skipKeys ?? []
@@ -711,6 +817,8 @@ final class FolioCloudSync {
         var jobs: [Job] = []
         for b in store.books {
             guard let name = Self.keys(b).first(where: { $0.hasPrefix("t:") }) else { continue }
+            // Only the copy every device keeps goes up.
+            guard holdsWinningCopy(b, name: name, peers: peers) else { continue }
             here.insert(name)
             let file = store.fileURL(b)
             guard let attrs = try? fm.attributesOfItem(atPath: file.path),
@@ -720,9 +828,8 @@ final class FolioCloudSync {
             let signature = "\(file.lastPathComponent)|\(size)|\(changed)"
             if uploads[name] == signature, offers[name] != nil { continue }
             // Another device already put the same file there.
-            if uploads[name] == nil, let theirs = peers.lazy.compactMap({ $0.files?[name] }).first(where: {
-                $0.path != nil && $0.size == size && $0.fileName == file.lastPathComponent
-            }) {
+            let sha = fileIDs[b.id]?.sha
+            if let sha, let theirs = peers.lazy.compactMap({ $0.files?[name] }).first(where: { $0.path != nil && $0.sha == sha }) {
                 offers[name] = theirs
                 uploads[name] = signature
                 continue
@@ -730,7 +837,7 @@ final class FolioCloudSync {
             guard budget > 0 else { continue }
             budget -= size
             jobs.append(Job(name: name, title: b.title, file: file, signature: signature,
-                            path: FolioWebDAV.bookPath(name: name, fileName: file.lastPathComponent)))
+                            path: FolioWebDAV.bookPath(name: name, fileName: "\(sha?.prefix(8) ?? "x") \(file.lastPathComponent)")))
         }
         // A few at a time: a whole library goes up in a minute or two.
         let sent = (try? await Self.inParallel(jobs.count, limit: 4) { i -> CloudSyncFile? in
@@ -870,8 +977,8 @@ final class FolioCloudSync {
             }
         }
         let cover = m.cover.flatMap { $0 != before.coverSourceURL && $0 != Self.pendingCover ? $0 : nil }
-        let rewrite = m.inFile == true && before.format == .epub
-        guard cover != nil || rewrite else { return }
+        // Details written into the file arrive as the file itself (see reconcileFiles).
+        guard cover != nil else { return }
         let code = code
         let dav = dav
         Task {
@@ -887,14 +994,8 @@ final class FolioCloudSync {
                 }
             }
             guard let current = store.book(id), current.metaEditedAt == m.editedAt else { return }
-            if rewrite {
-                do {
-                    try await store.writeDetailsIntoFile(id, coverPNG: png)
-                    return
-                } catch {
-                    FolioLog.log("Folio Sync: couldn't write details into \(current.title): \(error.localizedDescription)", "sync")
-                }
-            }
+            // The cover is inside the winning file, which replaces this one.
+            if m.inFile == true && current.format == .epub && cover.hasPrefix("https") { return }
             guard let png, !png.isEmpty else { return }
             let name = "\(id.uuidString)-meta-\(UUID().uuidString).png"
             guard (try? png.write(to: store.coversDir.appendingPathComponent(name), options: .atomic)) != nil else { return }

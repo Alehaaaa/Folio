@@ -30,6 +30,9 @@ struct CloudSyncRecord: Codable, Equatable {
     /// can fetch. Absent from versions before 1.0.143, which only sent books
     /// with some reading state.
     var format: String? = nil
+    /// Which copy of the book's file this device has (1.0.150): every device
+    /// ends up with the one copy that wins (see `CloudSyncMerge.fileBeats`).
+    var file: CloudSyncFileID? = nil
     /// The book's language, so a device fetching it asks for the same one.
     var language: String? = nil
     /// Details the reader edited by hand, with their own time.
@@ -85,6 +88,16 @@ struct CloudSyncValue: Codable, Equatable {
 
 /// A book file this device put in the store for another device that
 /// couldn't download it from a source: sealed pieces in their own slots.
+/// One copy of a book's file: its hash, and when and how it came to be.
+struct CloudSyncFileID: Codable, Equatable, Sendable {
+    var sha: String
+    var size: Int
+    /// Details or a cover were written into it by hand.
+    var custom: Bool? = nil
+    /// When this copy was made: imported, downloaded or edited.
+    var at: Date
+}
+
 struct CloudSyncFile: Codable, Equatable {
     var chunks: Int
     var size: Int
@@ -249,6 +262,10 @@ struct CloudSyncState: Codable {
     var sentPictures: Set<String>? = nil
     /// WebDAV: each book's file as last uploaded (name, size, date), by sync name.
     var davUploads: [String: String]? = nil
+    /// Hashes of library files, by "id|size|date", so each is read once.
+    var fileShas: [String: String]? = nil
+    /// Books whose file here is being replaced by the copy that wins, by sync name.
+    var replacing: [String: CloudSyncFileID]? = nil
 }
 
 // MARK: - Merging (pure, so checks can run it without the app)
@@ -378,6 +395,27 @@ enum CloudSyncMerge {
             if refused || waited { out.append(record) }
         }
         return out
+    }
+
+    /// Which copy of a book's file every device keeps: one edited by hand
+    /// beats one that wasn't; among edited copies the newest wins, among the
+    /// others the first one (so a later download doesn't replace it); the hash
+    /// settles ties.
+    static func fileBeats(_ a: CloudSyncFileID, _ b: CloudSyncFileID) -> Bool {
+        let ac = a.custom == true, bc = b.custom == true
+        if ac != bc { return ac }
+        if a.at != b.at { return ac ? a.at > b.at : a.at < b.at }
+        return a.sha > b.sha
+    }
+
+    /// The winning copy other devices hold of the book with this sync name.
+    static func bestFile(name: String, peers: [CloudSyncDeviceDoc]) -> CloudSyncFileID? {
+        var best: CloudSyncFileID?
+        for record in peers.flatMap(\.books) where record.keys.contains(name) {
+            guard let f = record.file else { continue }
+            if best.map({ fileBeats(f, $0) }) ?? true { best = f }
+        }
+        return best
     }
 
     struct LocalBookDates {

@@ -151,6 +151,10 @@ struct LocalBook: Codable, Identifiable, Hashable {
     var coverSourceURL: String?
     /// The hand-edited details were also written into the EPUB file.
     var metaInFile: Bool?
+    /// Folio Sync: when this copy of the file was made (else `addedAt`), and
+    /// whether details or a cover were written into it by hand.
+    var fileSetAt: Date?
+    var fileCustom: Bool?
 
     /// The page count to show: the file's own when it has one, otherwise
     /// the fetched details. Hardcover progress keeps using `hardcoverPages`,

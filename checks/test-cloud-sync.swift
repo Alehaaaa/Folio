@@ -176,5 +176,20 @@ check(oldMeta.hardcoverBookID == nil && oldMeta.inFile == nil, "details from old
 let oldState = try! JSONDecoder.folioSync.decode(CloudSyncState.self, from: Data(#"{"deviceID":"d","stamps":[]}"#.utf8))
 check(oldState.wantSince == nil && oldState.sentPictures == nil, "saved state from older versions still loads")
 
+// One copy of each file: edited by hand beats plain, newest edit wins, else the first copy.
+let plainOld = CloudSyncFileID(sha: "a", size: 1, custom: nil, at: t0)
+let plainNew = CloudSyncFileID(sha: "b", size: 1, custom: nil, at: later)
+let editedOld = CloudSyncFileID(sha: "c", size: 1, custom: true, at: t0)
+let editedNew = CloudSyncFileID(sha: "d", size: 1, custom: true, at: later)
+check(CloudSyncMerge.fileBeats(editedOld, plainNew) && !CloudSyncMerge.fileBeats(plainNew, editedOld), "a file edited by hand beats a plain copy")
+check(CloudSyncMerge.fileBeats(editedNew, editedOld), "the newest edited copy wins")
+check(CloudSyncMerge.fileBeats(plainOld, plainNew), "among plain copies the first one stays")
+var holderA = rec(["t:dune"], progress: 0); holderA.file = plainOld
+var holderB = rec(["t:dune"], progress: 0); holderB.file = editedOld
+var otherBook = rec(["t:other"], progress: 0); otherBook.file = editedNew
+let fileDocs = [CloudSyncDeviceDoc(deviceName: "Mac", platform: "mac", savedAt: later, books: [holderA, otherBook]),
+                CloudSyncDeviceDoc(deviceName: "iPad", platform: "ipad", savedAt: later, books: [holderB])]
+check(CloudSyncMerge.bestFile(name: "t:dune", peers: fileDocs)?.sha == "c", "the winning copy is found across devices, by sync name only")
+
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("All merge checks passed")

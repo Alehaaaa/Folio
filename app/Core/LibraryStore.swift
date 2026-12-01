@@ -552,6 +552,65 @@ final class LibraryStore {
         }
     }
 
+    /// Folio Sync: puts the copy of the book's file that wins across devices in
+    /// place of this one, keeping the reader's place. Its cover comes too, and
+    /// its details unless they were edited by hand here.
+    func replaceFile(_ id: UUID, with data: Data, setAt: Date, custom: Bool) async throws {
+        guard let current = book(id) else { return }
+        let format = current.format
+        let file = fileURL(current)
+        let extracted = extractedURL(current)
+        let covers = coversDir
+        let base = baseDir
+        let fallbackTitle = current.title
+        let meta = try await Task.detached(priority: .utility) { () throws -> Meta in
+            let fm = FileManager.default
+            let temp = base.appendingPathComponent("Sync-Replace-\(UUID().uuidString)", isDirectory: true)
+            try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: temp) }
+            let incoming = temp.appendingPathComponent(file.lastPathComponent)
+            try data.write(to: incoming)
+            let newExtract = temp.appendingPathComponent("Extracted", isDirectory: true)
+            let newCovers = temp.appendingPathComponent("Covers", isDirectory: true)
+            try fm.createDirectory(at: newCovers, withIntermediateDirectories: true)
+            // Reading it the way an import does checks it before anything is replaced.
+            var meta = try Self.prepare(format: format, file: incoming, extracted: newExtract, covers: newCovers,
+                                        id: id, fallbackTitle: fallbackTitle)
+            if let cover = meta.cover {
+                let name = "\(id.uuidString)-sync-\(UUID().uuidString).png"
+                try fm.moveItem(at: newCovers.appendingPathComponent(cover), to: covers.appendingPathComponent(name))
+                meta.cover = name
+            }
+            _ = try fm.replaceItemAt(file, withItemAt: incoming)
+            if fm.fileExists(atPath: newExtract.path) {
+                try? fm.removeItem(at: extracted)
+                try? fm.moveItem(at: newExtract, to: extracted)
+            }
+            return meta
+        }.value
+        update(id) { b in
+            let handEdited = b.metaEditedAt != nil
+            if !handEdited {
+                if !meta.title.isEmpty { b.title = meta.title }
+                if !meta.author.isEmpty { b.author = meta.author }
+                b.language = meta.language ?? b.language
+                b.isbn = meta.isbn ?? b.isbn
+                b.series = meta.series ?? b.series
+                b.seriesIndex = meta.seriesIndex ?? b.seriesIndex
+                b.summary = meta.summary ?? b.summary
+                b.publisher = meta.publisher ?? b.publisher
+                b.publishedYear = meta.publishedYear ?? b.publishedYear
+            }
+            // A cover picked by hand and kept outside the file stays.
+            if let cover = meta.cover, !handEdited || b.coverSourceURL == nil || b.metaInFile == true {
+                b.coverFileName = cover
+            }
+            if let pages = meta.filePages { b.filePages = pages }
+            b.fileSetAt = setAt
+            b.fileCustom = custom ? true : nil
+        }
+    }
+
     /// Writes the book's current details (and a cover, when given) into its
     /// EPUB, for edits that arrived from another device. Only the cover file
     /// name changes in the library.
@@ -661,6 +720,17 @@ final class LibraryStore {
     /// verifying the result and keeping the original in EPUB Backups.
     private func rewriteEPUB(_ id: UUID, expectedFile: String, details: HCBook, coverPNG: Data?,
                              extras: EPUBMetadataExtras) async throws -> (title: String, author: String, coverFile: String?, isbn: String?) {
+        let result = try await rewriteEPUBFile(id, expectedFile: expectedFile, details: details, coverPNG: coverPNG, extras: extras)
+        // An edited file is the copy every synced device keeps.
+        update(id) {
+            $0.fileCustom = true
+            $0.fileSetAt = Date()
+        }
+        return result
+    }
+
+    private func rewriteEPUBFile(_ id: UUID, expectedFile: String, details: HCBook, coverPNG: Data?,
+                                 extras: EPUBMetadataExtras) async throws -> (title: String, author: String, coverFile: String?, isbn: String?) {
         guard let current = book(id), current.fileName == expectedFile else {
             throw NSError(domain: "Folio", code: 44, userInfo: [NSLocalizedDescriptionKey: "This book is no longer in the library."])
         }
