@@ -148,6 +148,7 @@ struct FolioMacRootView: View {
                     }
             }
             .frame(minWidth: 720, minHeight: 640)
+            .folioClosesOnOutsideClick()
         }
         .sheet(item: $shotEditing) { route in
             FolioMobileEditDetails(bookID: route.id)

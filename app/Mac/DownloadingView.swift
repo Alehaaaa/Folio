@@ -83,6 +83,7 @@ struct DownloadingView: View {
         }
         .sheet(item: $inspectedJob) { selection in
             downloadDetailSheet(for: selection.id)
+                .folioClosesOnOutsideClick()
         }
         .onAppear {
             // Testing aid: FOLIO_SHOT_JOB opens the latest download's details.

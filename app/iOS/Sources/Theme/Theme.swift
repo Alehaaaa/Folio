@@ -168,6 +168,7 @@ extension View {
         #if os(macOS)
         formStyle(.grouped)
             .frame(width: width, height: height)
+            .folioClosesOnOutsideClick()
         #else
         self
         #endif
@@ -249,3 +250,79 @@ struct FolioClothCover: View {
         }
     }
 }
+
+
+// MARK: - Mac sheets close on a click outside them
+
+extension View {
+    /// On the Mac, a click on the window behind a sheet closes the sheet, as
+    /// a popover would. Elsewhere sheets already close by swiping down.
+    @ViewBuilder
+    func folioClosesOnOutsideClick() -> some View {
+        #if os(macOS)
+        modifier(FolioOutsideClickDismiss())
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct FolioOutsideClickDismiss: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @State private var watcher = FolioSheetClickWatcher()
+
+    func body(content: Content) -> some View {
+        content
+            .background(FolioSheetWindowReader(watcher: watcher))
+            .onAppear { watcher.start { dismiss() } }
+            .onDisappear { watcher.stop() }
+    }
+}
+
+@MainActor
+private final class FolioSheetClickWatcher {
+    weak var window: NSWindow?
+    private var monitor: Any?
+
+    func start(_ close: @escaping @MainActor () -> Void) {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            let clicked = event.window
+            let outside = MainActor.assumeIsolated { () -> Bool in
+                guard let sheet = self?.window, let parent = sheet.sheetParent else { return false }
+                // Only the topmost sheet closes: the click landed on the window it covers.
+                return clicked === parent && parent.attachedSheet === sheet && sheet.attachedSheet == nil
+            }
+            guard outside else { return event }
+            MainActor.assumeIsolated { close() }
+            return nil
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
+
+private struct FolioSheetWindowReader: NSViewRepresentable {
+    let watcher: FolioSheetClickWatcher
+
+    func makeNSView(context: Context) -> FolioWindowTrackingView {
+        let view = FolioWindowTrackingView()
+        view.onWindow = { [watcher] window in watcher.window = window }
+        return view
+    }
+
+    func updateNSView(_ view: FolioWindowTrackingView, context: Context) {}
+}
+
+private final class FolioWindowTrackingView: NSView {
+    var onWindow: ((NSWindow?) -> Void)?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindow?(window)
+    }
+}
+#endif

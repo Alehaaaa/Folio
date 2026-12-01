@@ -195,7 +195,6 @@ private struct FolioCloudSyncLifecycle: ViewModifier {
 /// Signs in to a WebDAV server and makes Folio Sync use it.
 struct FolioWebDAVSetup: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var sync = FolioCloudSync.shared
     @State private var address = FolioCloudSync.shared.webdavAddress
     @State private var user = FolioCloudSync.shared.webdavUser
     @State private var password = ""
@@ -203,61 +202,99 @@ struct FolioWebDAVSetup: View {
     @State private var error: String?
 
     var body: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("WebDAV Server")
+                .font(.title2.weight(.semibold))
+                .padding(.horizontal, 24)
+                .padding(.top, 22)
+            form
+            HStack {
+                if connecting { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Connect") { Task { await connect() } }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canConnect)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 20)
+        }
+        .frame(width: 500)
+        .fixedSize(horizontal: false, vertical: true)
+        .folioClosesOnOutsideClick()
+        #else
         NavigationStack {
-            Form {
-                Section {
-                    TextField("https://cloud.example.com/remote.php/dav/files/me/", text: $address)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        #endif
-                    TextField("User Name", text: $user)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                    SecureField("Password", text: $password)
-                } footer: {
-                    Text("Folio makes a Folio folder there. For Nextcloud, use an app password.")
-                }
-                .folioRow()
-                Section {
-                    Button {
-                        Task { await connect() }
-                    } label: {
-                        HStack {
-                            Text("Connect")
-                            Spacer()
-                            if connecting { ProgressView() }
+            form
+                .navigationTitle("WebDAV Server")
+                .navigationBarTitleDisplayMode(.inline)
+                .folioScreen()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if connecting {
+                            ProgressView()
+                        } else {
+                            Button("Connect") { Task { await connect() } }.disabled(!canConnect)
                         }
                     }
-                    .folioFormButton()
-                    .disabled(connecting || FolioWebDAV.baseURL(address) == nil)
-                    if let error {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.footnote).foregroundStyle(FolioTheme.danger)
-                    }
                 }
-                .folioRow()
+        }
+        #endif
+    }
+
+    private var form: some View {
+        Form {
+            Section {
+                TextField("Address", text: $address, prompt: Text("https://cloud.example.com/remote.php/dav/files/me/"))
+                    .folioMacLabelsHidden()
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
+            } header: {
+                Text("Address")
+            } footer: {
+                Text("Folio keeps everything in a Folio folder there. For Nextcloud, use an app password.")
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .navigationTitle("WebDAV")
-            .folioScreen()
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            Section("Sign In") {
+                TextField("User Name", text: $user, prompt: Text("User name"))
+                    .folioMacLabelsHidden()
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                SecureField("Password", text: $password,
+                            prompt: Text(FolioWebDAVKeychain.read() == nil ? "Password" : "Saved password"))
+                    .folioMacLabelsHidden()
+            }
+            if let error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(FolioTheme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .folioRow()
+        .onSubmit { if canConnect { Task { await connect() } } }
     }
+
+    private var canConnect: Bool { !connecting && FolioWebDAV.baseURL(address) != nil }
 
     private func connect() async {
         connecting = true
+        error = nil
         defer { connecting = false }
         do {
             let typed = password.isEmpty ? (FolioWebDAVKeychain.read() ?? "") : password
-            try await sync.useWebDAV(address: address, user: user, password: typed)
+            try await FolioCloudSync.shared.useWebDAV(address: address, user: user, password: typed)
             dismiss()
         } catch {
             self.error = error.localizedDescription

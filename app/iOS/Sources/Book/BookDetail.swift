@@ -290,6 +290,7 @@ struct FolioMobileBookDetail: View {
                 cover: remoteCover,
                 failedJobID: nil
             )
+            .folioClosesOnOutsideClick()
         }
         .confirmationDialog(
             "Remove this book and its imported file?",

@@ -44,9 +44,9 @@ struct ReaderWindow: View {
 
     var body: some View {
         readerWindow
-            .sheet(isPresented: $showNoteEditor) { noteEditor }
-            .sheet(isPresented: $showTranslation) { translationSheet }
-            .sheet(isPresented: $showFact) { factSheet }
+            .sheet(isPresented: $showNoteEditor) { noteEditor.folioClosesOnOutsideClick() }
+            .sheet(isPresented: $showTranslation) { translationSheet.folioClosesOnOutsideClick() }
+            .sheet(isPresented: $showFact) { factSheet.folioClosesOnOutsideClick() }
             .translationTask(translationConfig) { session in
                 do {
                     let response = try await session.translate(translationSource)

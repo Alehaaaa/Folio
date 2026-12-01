@@ -164,6 +164,7 @@ struct FolioMobileShelfServiceView: View {
             }
             #if os(macOS)
             .frame(minWidth: 850, minHeight: 660)
+            .folioClosesOnOutsideClick()
             #else
             .presentationDetents([.large])
             #endif
