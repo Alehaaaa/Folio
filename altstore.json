@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.145",
+          "buildVersion": "146",
+          "date": "2026-12-01",
+          "localizedDescription": "Connect a Kobo from Folio, and Send to Kobo in the book menu",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.145-146/Folio-1.0.145-146.ipa",
+          "size": 7001751,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.143",
           "buildVersion": "144",
           "date": "2026-12-01",
