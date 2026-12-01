@@ -995,7 +995,7 @@ final class FolioCloudSync {
             }
             guard let current = store.book(id), current.metaEditedAt == m.editedAt else { return }
             // The cover is inside the winning file, which replaces this one.
-            if m.inFile == true && current.format == .epub && cover.hasPrefix("https") { return }
+            if m.inFile == true && current.format == .epub && cover?.hasPrefix("https") == true { return }
             guard let png, !png.isEmpty else { return }
             let name = "\(id.uuidString)-meta-\(UUID().uuidString).png"
             guard (try? png.write(to: store.coversDir.appendingPathComponent(name), options: .atomic)) != nil else { return }
