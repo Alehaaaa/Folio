@@ -148,7 +148,7 @@ enum TestFormat { case epub }
     }
     func extractedURL(_ book: TestBook) -> URL { baseDir.appendingPathComponent(book.id.uuidString) }
     func book(_ id: UUID) -> TestBook? { books.first { $0.id == id } }
-    func remove(_ id: UUID) { books.removeAll { $0.id == id } }
+    func remove(_ id: UUID, temporary: Bool = false) { books.removeAll { $0.id == id } }
     func update(_ id: UUID, _ work: (inout TestBook) -> Void) {
         if let i = books.firstIndex(where: { $0.id == id }) { work(&books[i]) }
     }
