@@ -205,6 +205,10 @@
 			isa = PBXBuildFile;
 			fileRef = CA2C695E0BA7169E1D878435 /* HardcoverSync.swift */;
 		};
+		4EE736C2FD8739AD09665FDC /* KoboSection.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 6444E52795941D7F186B9E43 /* KoboSection.swift */;
+		};
 		65A548D9F9E570FA1736C96C /* ShelfSync.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = DFA716D42BFE53C94BB31AD2 /* ShelfSync.swift */;
@@ -304,6 +308,14 @@
 		7A0493C5A68A38F0D1A7677F /* HardcoverLists.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 974DA0E798B7C10411D38D48 /* HardcoverLists.swift */;
+		};
+		7F94623E4E82420CCC9383AD /* KoboSync.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = A3A6C13D4E305D132E98A517 /* KoboSync.swift */;
+		};
+		79697A04D9F25005A198C6E4 /* KoboSyncCore.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 4637542000E13C47467BA62A /* KoboSyncCore.swift */;
 		};
 		C7323673A8098C7CDA61A52C /* LibraryMatch.swift in Sources */ = {
 			isa = PBXBuildFile;
@@ -746,6 +758,12 @@
 			path = "Sync/HardcoverSync.swift";
 			sourceTree = "<group>";
 		};
+		6444E52795941D7F186B9E43 /* KoboSection.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Sync/KoboSection.swift";
+			sourceTree = "<group>";
+		};
 		DFA716D42BFE53C94BB31AD2 /* ShelfSync.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -894,6 +912,18 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = HardcoverLists.swift;
+			sourceTree = "<group>";
+		};
+		A3A6C13D4E305D132E98A517 /* KoboSync.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = KoboSync.swift;
+			sourceTree = "<group>";
+		};
+		4637542000E13C47467BA62A /* KoboSyncCore.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = KoboSyncCore.swift;
 			sourceTree = "<group>";
 		};
 		6535DF90F3A4FCB3E3084B46 /* LibraryMatch.swift */ = {
@@ -1172,6 +1202,7 @@
 				2ADD2C37C94CF5464F2FAD04 /* SettingsView.swift */,
 				9C055ED4A75CF80CC55C842E /* CloudSyncSection.swift */,
 				CA2C695E0BA7169E1D878435 /* HardcoverSync.swift */,
+				6444E52795941D7F186B9E43 /* KoboSection.swift */,
 				DFA716D42BFE53C94BB31AD2 /* ShelfSync.swift */,
 				59B95E88FA99292F8DC184DE /* ShelfSyncCore.swift */,
 				D4E17D9CFBB9F530F7127B52 /* ShelfSyncViews.swift */,
@@ -1205,6 +1236,8 @@
 				DCF4A23BEA87A5C1970F4534 /* Goodreads.swift */,
 				6575FC05C1FE452717C48B7C /* Hardcover.swift */,
 				974DA0E798B7C10411D38D48 /* HardcoverLists.swift */,
+				A3A6C13D4E305D132E98A517 /* KoboSync.swift */,
+				4637542000E13C47467BA62A /* KoboSyncCore.swift */,
 				6535DF90F3A4FCB3E3084B46 /* LibraryMatch.swift */,
 				5D17CE3AB9A94EC09E4D0258 /* LibraryStore.swift */,
 				ACA97979836D1FEACFC63AC7 /* Models.swift */,
@@ -1411,6 +1444,7 @@
 				BB6D8A5B27B4C8BF0F3759CA /* SettingsView.swift in Sources */,
 				37F4C32A66CBC1ED2DDBD75F /* CloudSyncSection.swift in Sources */,
 				76DB917500DA92418E1CAB61 /* HardcoverSync.swift in Sources */,
+				4EE736C2FD8739AD09665FDC /* KoboSection.swift in Sources */,
 				65A548D9F9E570FA1736C96C /* ShelfSync.swift in Sources */,
 				F0E31490FE0B50A6B2B4769C /* ShelfSyncCore.swift in Sources */,
 				C1B93EACA43F349FDED9FE92 /* ShelfSyncViews.swift in Sources */,
@@ -1436,6 +1470,8 @@
 				D76EC36F310468065944AB8A /* Goodreads.swift in Sources */,
 				09E46BA53BE3434E3E179FEA /* Hardcover.swift in Sources */,
 				7A0493C5A68A38F0D1A7677F /* HardcoverLists.swift in Sources */,
+				7F94623E4E82420CCC9383AD /* KoboSync.swift in Sources */,
+				79697A04D9F25005A198C6E4 /* KoboSyncCore.swift in Sources */,
 				C7323673A8098C7CDA61A52C /* LibraryMatch.swift in Sources */,
 				7A48D3240FAC029464E4D5A9 /* LibraryStore.swift in Sources */,
 				EE88EA6A985C9EEFEE8B228D /* Models.swift in Sources */,
@@ -1484,12 +1520,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 144;
+				CURRENT_PROJECT_VERSION = 145;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0.143;
+				MARKETING_VERSION = 1.0.144;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios;
 				PRODUCT_NAME = Folio;
 				SUPPORTS_MACCATALYST = NO;
@@ -1516,12 +1552,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 144;
+				CURRENT_PROJECT_VERSION = 145;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0.143;
+				MARKETING_VERSION = 1.0.144;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios;
 				PRODUCT_NAME = Folio;
 				SUPPORTS_MACCATALYST = NO;
@@ -1588,11 +1624,11 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 144;
+				CURRENT_PROJECT_VERSION = 145;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WidgetExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0.143;
+				MARKETING_VERSION = 1.0.144;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios.widgets;
 				PRODUCT_MODULE_NAME = FolioWidgets;
 				PRODUCT_NAME = FolioWidgets;
@@ -1621,11 +1657,11 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 144;
+				CURRENT_PROJECT_VERSION = 145;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WidgetExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0.143;
+				MARKETING_VERSION = 1.0.144;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios.widgets;
 				PRODUCT_MODULE_NAME = FolioWidgets;
 				PRODUCT_NAME = FolioWidgets;

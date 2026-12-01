@@ -177,6 +177,7 @@ final class FolioCloudSync {
     func readerClosed(_ id: UUID) {
         openBooks.remove(id)
         requestSync(after: 1)
+        FolioKoboSync.shared.requestSync(after: 2)
     }
 
     // MARK: One round

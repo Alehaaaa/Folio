@@ -10,6 +10,7 @@ struct FolioMobileSyncServicesView: View {
     var body: some View {
         Form {
             FolioCloudSyncSection()
+            FolioKoboSection()
 
             Section {
                 NavigationLink {

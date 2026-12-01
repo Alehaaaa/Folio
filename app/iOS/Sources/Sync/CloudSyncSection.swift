@@ -136,10 +136,13 @@ private struct FolioCloudSyncLifecycle: ViewModifier {
             .task {
                 FolioSyncedStores.register()
                 FolioCloudSync.shared.start()
+                FolioKoboSync.shared.start()
             }
             .onChange(of: phase) { _, phase in
                 switch phase {
-                case .active: FolioCloudSync.shared.requestSync(after: 0)
+                case .active:
+                    FolioCloudSync.shared.requestSync(after: 0)
+                    FolioKoboSync.shared.requestSync(after: 2)
                 case .background: pushBeforeSuspending()
                 default: break
                 }
