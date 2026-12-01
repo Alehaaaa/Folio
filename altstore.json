@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.153",
+          "buildVersion": "154",
+          "date": "2026-12-01",
+          "localizedDescription": "Mac series pages in the page column, and right-click menus on every book (1.0.153)",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.153-154/Folio-1.0.153-154.ipa",
+          "size": 7213721,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.149",
           "buildVersion": "150",
           "date": "2026-12-01",
