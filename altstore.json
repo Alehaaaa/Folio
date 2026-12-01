@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.143",
+          "buildVersion": "144",
+          "date": "2026-12-01",
+          "localizedDescription": "Folio Sync sends files no source has, removals and covers from Files",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.143-144/Folio-1.0.143-144.ipa",
+          "size": 6902579,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.142",
           "buildVersion": "143",
           "date": "2026-11-29",
