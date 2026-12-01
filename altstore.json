@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.149",
+          "buildVersion": "150",
+          "date": "2026-12-01",
+          "localizedDescription": "Faster sync: details first, files after and in parallel, quicker checks (1.0.149)",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.149-150/Folio-1.0.149-150.ipa",
+          "size": 7165224,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.145",
           "buildVersion": "146",
           "date": "2026-12-01",
