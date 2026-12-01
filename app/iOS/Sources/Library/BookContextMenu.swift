@@ -100,6 +100,15 @@ private struct FolioMobileBookContextMenu<Extra: View>: ViewModifier {
         ShareLink(item: library.fileURL(book)) {
             Label("Share File", systemImage: "square.and.arrow.up")
         }
+        if book.format == .epub, FolioKoboSync.shared.isConfigured {
+            let onKobo = FolioKoboSync.shared.collectionID.map { book.collections.contains($0) } ?? false
+            Button {
+                library.toggle(book.id, in: FolioKoboSync.shared.ensureCollection())
+                FolioKoboSync.shared.requestSync(after: 1)
+            } label: {
+                Label(onKobo ? "Remove from Kobo" : "Send to Kobo", systemImage: onKobo ? "minus.circle" : "paperplane")
+            }
+        }
         if book.progress > 0 || book.lastOpenedAt != nil {
             Button { resetting = true } label: {
                 Label("Reset Progress", systemImage: "arrow.counterclockwise")

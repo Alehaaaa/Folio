@@ -157,3 +157,55 @@ enum KoboSyncPlan {
         return p
     }
 }
+
+/// The Kobo's own settings file (.kobo/Kobo/Kobo eReader.conf): where it syncs.
+enum KoboConf {
+    static let store = "https://storeapi.kobo.com"
+    static let path = ".kobo/Kobo/Kobo eReader.conf"
+
+    /// The file with api_endpoint under [OneStoreServices] set to `endpoint`,
+    /// or back to Kobo's own when nil. Everything else stays as it was.
+    static func patched(_ text: String, endpoint: String?) -> String {
+        let value = "api_endpoint=\(endpoint ?? store)"
+        let newline = text.contains("\r\n") ? "\r\n" : "\n"
+        var lines = text.components(separatedBy: newline)
+        if lines.last == "" { lines.removeLast() }
+        var section: String?
+        var sectionStart: Int?
+        var sectionEnd = lines.count
+        for (i, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                if section == "[OneStoreServices]" { sectionEnd = i; break }
+                section = trimmed
+                if trimmed == "[OneStoreServices]" { sectionStart = i }
+            }
+        }
+        if let start = sectionStart {
+            if let i = lines[(start + 1)..<sectionEnd].firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("api_endpoint=") }) {
+                lines[i] = value
+            } else {
+                lines.insert(value, at: start + 1)
+            }
+        } else {
+            if let last = lines.last, !last.isEmpty { lines.append("") }
+            lines.append("[OneStoreServices]")
+            lines.append(value)
+        }
+        return lines.joined(separator: newline) + newline
+    }
+
+    /// Where the file points now: nil for Kobo's own servers.
+    static func endpoint(in text: String) -> String? {
+        var inSection = false
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("[") { inSection = trimmed == "[OneStoreServices]"; continue }
+            if inSection, trimmed.hasPrefix("api_endpoint=") {
+                let value = String(trimmed.dropFirst("api_endpoint=".count))
+                return value.hasPrefix(store) ? nil : value
+            }
+        }
+        return nil
+    }
+}

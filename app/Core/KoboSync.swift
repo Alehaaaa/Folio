@@ -77,6 +77,11 @@ final class FolioKoboSync {
         }
     }
 
+    /// The Kobo collection, when there is one.
+    var collectionID: UUID? {
+        LibraryStore.shared.data.collections.first { $0.name.caseInsensitiveCompare(Self.collectionName) == .orderedSame }?.id
+    }
+
     /// The collection whose books go to the Kobo, made when Kobo is set up.
     @discardableResult
     func ensureCollection() -> UUID {

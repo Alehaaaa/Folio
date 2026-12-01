@@ -45,5 +45,18 @@ check(KoboSyncPlan.koboStatus("finished", progress: 1) == "Finished" && KoboSync
 let loc = try! JSONEncoder().encode(KoboLocation(value: "kobo.1.1", type: "KoboSpan", source: "a.xhtml"))
 check(String(decoding: loc, as: UTF8.self).contains("\"Source\":\"a.xhtml\""), "locations use the Kobo's field names")
 
+// The Kobo's settings file: only api_endpoint changes.
+let conf = "[ApplicationPreferences]\nlang=en\n\n[OneStoreServices]\napi_endpoint=https://storeapi.kobo.com\nimage_host=//cdn.kobo.com/book-images/\n\n[PowerOptions]\nAutoOffMinutes=60\n"
+let mine = "https://folio-kobo.example.workers.dev/kobo/abc"
+let connected = KoboConf.patched(conf, endpoint: mine)
+check(connected.contains("api_endpoint=\(mine)\nimage_host=") && connected.contains("AutoOffMinutes=60") && connected.contains("lang=en"),
+      "connecting changes only api_endpoint")
+check(KoboConf.endpoint(in: connected) == mine && KoboConf.endpoint(in: conf) == nil, "it reads where the Kobo syncs")
+check(KoboConf.patched(connected, endpoint: nil) == conf, "disconnecting gives back the file as it was")
+let bare = KoboConf.patched("[ApplicationPreferences]\nlang=en\n", endpoint: mine)
+check(bare.hasSuffix("[OneStoreServices]\napi_endpoint=\(mine)\n"), "a file without the section gets one")
+let windows = KoboConf.patched(conf.replacingOccurrences(of: "\n", with: "\r\n"), endpoint: mine)
+check(windows.contains("api_endpoint=\(mine)\r\n") && !windows.contains("\r\r"), "Windows line endings stay")
+
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("All Kobo sync checks passed")
