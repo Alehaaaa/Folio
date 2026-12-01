@@ -420,6 +420,17 @@ final class FolioCloudSync {
     /// Gives each book its lasting sync name the first time it is seen.
     private func giveSyncKeys(_ store: LibraryStore) {
         var changed = false
+        // A cover picked by hand before covers synced (saved as "<id>-meta-…")
+        // goes to the other devices too.
+        for i in store.data.books.indices {
+            let b = store.data.books[i]
+            guard b.coverSourceURL == nil, b.metaEditedAt == nil, let cover = b.coverFileName, cover.contains("-meta-") else { continue }
+            let file = store.coversDir.appendingPathComponent(cover)
+            let when = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? b.addedAt
+            store.data.books[i].coverSourceURL = Self.pendingCover
+            store.data.books[i].metaEditedAt = when
+            changed = true
+        }
         for i in store.data.books.indices where store.data.books[i].syncKey == nil {
             let b = store.data.books[i]
             let t = BookMatch.key(author: b.author, title: b.title)
@@ -515,11 +526,22 @@ final class FolioCloudSync {
         }
         let live = Set(sigs.values.map(\.sig))
         state.fileShas = known.filter { live.contains($0.key) }
+        // Files edited before 1.0.150 left a backup of the original behind:
+        // those count as edited by hand, as of the latest backup.
+        var editedAt: [String: Date] = [:]
+        let backups = store.baseDir.appendingPathComponent("EPUB Backups", isDirectory: true)
+        for url in (try? fm.contentsOfDirectory(at: backups, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let id = String(url.lastPathComponent.prefix(36))
+            let when = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if when > (editedAt[id] ?? .distantPast) { editedAt[id] = when }
+        }
         var ids: [UUID: CloudSyncFileID] = [:]
         for b in store.books {
             guard let (sig, size) = sigs[b.id], let sha = known[sig] else { continue }
-            ids[b.id] = CloudSyncFileID(sha: sha, size: size, custom: b.fileCustom == true ? true : nil,
-                                        at: CloudSyncMerge.wire(b.fileSetAt ?? b.addedAt))
+            let legacyEdit = b.fileCustom == nil ? editedAt[b.id.uuidString] : nil
+            let custom = b.fileCustom == true || legacyEdit != nil
+            ids[b.id] = CloudSyncFileID(sha: sha, size: size, custom: custom ? true : nil,
+                                        at: CloudSyncMerge.wire(b.fileSetAt ?? legacyEdit ?? b.addedAt))
         }
         fileIDs = ids
     }
