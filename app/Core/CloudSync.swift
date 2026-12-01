@@ -40,7 +40,7 @@ final class FolioCloudSync {
     static let shared = FolioCloudSync()
 
     /// The public store that holds each sync code's sealed document.
-    static let store = URL(string: "https://textdb.dev/api/data/")!
+    nonisolated static let store = URL(string: "https://textdb.dev/api/data/")!
 
     private static let enabledKey = "folio.cloudSync.enabled"
     private static let codeKey = "folio.cloudSync.code"
@@ -120,6 +120,10 @@ final class FolioCloudSync {
         NotificationCenter.default.addObserver(forName: .folioDownloadReady, object: nil, queue: .main) { [weak self] note in
             guard let job = note.userInfo?["jobID"] as? UUID, let book = note.userInfo?["bookID"] as? UUID else { return }
             MainActor.assumeIsolated { self?.fetched(job: job, book: book) }
+        }
+        NotificationCenter.default.addObserver(forName: .folioDownloadFailed, object: nil, queue: .main) { [weak self] note in
+            guard let job = note.userInfo?["jobID"] as? UUID else { return }
+            MainActor.assumeIsolated { self?.fetchFailed(job: job) }
         }
         requestSync(after: 0)
         timer = Task { [weak self] in
@@ -205,7 +209,10 @@ final class FolioCloudSync {
             for (id, change) in changes {
                 if let meta = change.meta { applyMeta(meta, to: id, store: store); applied += 1 }
             }
+            applied += removeRemovedElsewhere(peerDocs, store: store)
             lastFetched = fetchMissing(from: peerDocs, store: store)
+            await uploadPickedCovers(store: store, code: code)
+            await offerWantedFiles(peerDocs, store: store, code: code)
 
             // Settings: take newer copies from other devices, then stamp what this device holds.
             var values = CloudSyncMerge.stampValues(FolioSyncedValues.current(), state: &state, now: Date())
@@ -231,7 +238,10 @@ final class FolioCloudSync {
                     r.updatedAt = stamp.updatedAt
                     return r
                 }.sorted { $0.updatedAt > $1.updatedAt },
-                values: values.isEmpty ? nil : values
+                values: values.isEmpty ? nil : values,
+                removed: state.tombstones?.isEmpty == false ? state.tombstones : nil,
+                wants: state.wants?.isEmpty == false ? state.wants.map { $0.sorted() } : nil,
+                files: state.offers?.isEmpty == false ? state.offers : nil
             )
             // Push when this device's entry on the server differs: after a
             // change here, or when another device's write replaced it.
@@ -246,6 +256,7 @@ final class FolioCloudSync {
                 lastPushed = mine
                 lastPushAt = Date()
             }
+            await takeOfferedFiles(peerDocs, store: store, code: code)
             peers = channel.devices.filter { $0.key != state.deviceID }
                 .map { (name: $0.value.deviceName, platform: $0.value.platform, savedAt: $0.value.savedAt) }
                 .sorted { $0.savedAt > $1.savedAt }
@@ -315,13 +326,21 @@ final class FolioCloudSync {
         for r in CloudSyncMerge.missing(localKeys: localKeys, peers: peers, skipping: skip) {
             skip.formUnion(r.keys)
             // PDFs and other files are usually the reader's own: no source has them.
-            guard (r.format ?? "epub") == "epub" else { continue }
+            guard let name = r.keys.first(where: { $0.hasPrefix("t:") }) else { continue }
+            // Other files are usually the reader's own, which no source has:
+            // ask the device that has it for the file itself.
+            guard (r.format ?? "epub") == "epub" else {
+                var wants = state.wants ?? []
+                wants.insert(name)
+                state.wants = wants
+                continue
+            }
             let hc = r.keys.lazy.compactMap { $0.hasPrefix("hc:") ? Int($0.dropFirst(3)) : nil }.first
             let job = DownloadQueue.shared.enqueue(
                 title: r.title, author: r.author, hardcoverBookID: hc,
                 expectedLanguage: r.language ?? r.meta?.language
             )
-            if let name = r.keys.first(where: { $0.hasPrefix("t:") }) { jobs[job] = name }
+            jobs[job] = name
             count += 1
         }
         state.skipKeys = skip
@@ -343,12 +362,146 @@ final class FolioCloudSync {
         requestSync(after: 1)
     }
 
+    /// No source had it: ask the device that has the book for its file.
+    private func fetchFailed(job: UUID) {
+        guard let name = state.fetchJobs?[job] else { return }
+        state.fetchJobs?[job] = nil
+        var wants = state.wants ?? []
+        wants.insert(name)
+        state.wants = wants
+        saveState()
+        requestSync(after: 1)
+    }
+
+    /// A book removed here is removed on the other devices too, unless one
+    /// of them reads it later. Keys another copy here still has don't count.
     private func removedHere(_ book: LocalBook) {
+        let keys = Self.keys(book)
         var skip = state.skipKeys ?? []
-        skip.formUnion(Self.keys(book))
+        skip.formUnion(keys)
         state.skipKeys = skip
+        let others = Set(LibraryStore.shared.books.filter { $0.id != book.id }.flatMap(Self.keys))
+        var tombstones = state.tombstones ?? [:]
+        let now = CloudSyncMerge.wire(Date())
+        for key in keys where !others.contains(key) { tombstones[key] = now }
+        state.tombstones = tombstones
+        saveState()
+        localChanged()
+    }
+
+    private func removeRemovedElsewhere(_ peers: [CloudSyncDeviceDoc], store: LibraryStore) -> Int {
+        // A book here again forgets this device's own removal of it; old removals expire.
+        let localKeys = Set(store.books.flatMap(Self.keys))
+        let cutoff = Date().addingTimeInterval(-90 * 24 * 3600)
+        state.tombstones = state.tombstones?.filter { !localKeys.contains($0.key) && $0.value > cutoff }
+        let books = store.books.filter { !openBooks.contains($0.id) }.map {
+            CloudSyncMerge.LocalBookDates(id: $0.id, keys: Self.keys($0), addedAt: $0.addedAt, lastOpenedAt: $0.lastOpenedAt)
+        }
+        let gone = CloudSyncMerge.removals(local: books, peers: peers)
+        var skip = state.skipKeys ?? []
+        for id in gone {
+            guard let b = store.book(id) else { continue }
+            skip.formUnion(Self.keys(b))
+            store.remove(id, temporary: true)
+            FolioLog.log("Folio Sync: removed \(b.title), removed on another device", "sync")
+        }
+        state.skipKeys = skip
+        return gone.count
+    }
+
+    // MARK: Files between devices
+
+    /// Files larger than this stay on their device.
+    static let largestSharedFile = 40 * 1024 * 1024
+
+    /// Puts the file of each book another device asked for in the store, and
+    /// clears files nobody waits for any more.
+    private func offerWantedFiles(_ peers: [CloudSyncDeviceDoc], store: LibraryStore, code: String) async {
+        let wanted = Set(peers.flatMap { $0.wants ?? [] })
+        var offers = state.offers ?? [:]
+        for (name, offer) in offers where !wanted.contains(name) {
+            for i in 0..<offer.chunks {
+                try? await Self.putText("", slot: CloudSyncBox.fileSlot(code: code, name: name, index: i))
+            }
+            offers[name] = nil
+        }
+        for name in wanted.sorted() where offers[name] == nil {
+            guard let book = store.books.first(where: { Self.keys($0).contains(name) }) else { continue }
+            let file = store.fileURL(book)
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+                  let data = try? Data(contentsOf: file), data.count <= Self.largestSharedFile,
+                  let chunks = try? CloudSyncBox.chunks(of: data, code: code) else { continue }
+            do {
+                for (i, chunk) in chunks.enumerated() {
+                    try await Self.putText(chunk, slot: CloudSyncBox.fileSlot(code: code, name: name, index: i))
+                }
+                offers[name] = CloudSyncFile(chunks: chunks.count, size: data.count, sha: CloudSyncBox.sha(data),
+                                             fileName: file.lastPathComponent, offeredAt: CloudSyncMerge.wire(Date()))
+                FolioLog.log("Folio Sync: sent \(book.title) for another device", "sync")
+            } catch {
+                FolioLog.log("Folio Sync: couldn't send \(book.title): \(error.localizedDescription)", "sync")
+            }
+            break // One file a round keeps each sync short.
+        }
+        state.offers = offers
+    }
+
+    /// Imports files other devices put in the store for this one.
+    private func takeOfferedFiles(_ peers: [CloudSyncDeviceDoc], store: LibraryStore, code: String) async {
+        guard var wants = state.wants, !wants.isEmpty else { return }
+        for name in wants.sorted() {
+            guard let offer = peers.lazy.compactMap({ $0.files?[name] }).first else { continue }
+            if store.books.contains(where: { Self.keys($0).contains(name) }) { wants.remove(name); continue }
+            do {
+                var chunks: [String] = []
+                for i in 0..<offer.chunks {
+                    chunks.append(try await Self.getText(slot: CloudSyncBox.fileSlot(code: code, name: name, index: i)))
+                }
+                let data = try CloudSyncBox.join(chunks, code: code)
+                guard CloudSyncBox.sha(data) == offer.sha else { continue }
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let file = folder.appendingPathComponent(offer.fileName)
+                try data.write(to: file)
+                let id = try await store.importBook(file)
+                if let b = store.book(id), !Self.keys(b).contains(name) { store.update(id) { $0.syncKey = name } }
+                wants.remove(name)
+                var skip = state.skipKeys ?? []
+                skip.insert(name)
+                state.skipKeys = skip
+                FolioLog.log("Folio Sync: got \(offer.fileName) from another device", "sync")
+            } catch {
+                FolioLog.log("Folio Sync: couldn't get \(offer.fileName): \(error.localizedDescription)", "sync")
+            }
+        }
+        state.wants = wants
         saveState()
     }
+
+    /// A cover picked from Files goes in its own slot as a small JPEG, so the
+    /// edited details can point other devices at it.
+    private func uploadPickedCovers(store: LibraryStore, code: String) async {
+        for b in store.books where b.coverSourceURL == Self.pendingCover {
+            guard let cover = store.coverURL(b), let jpeg = FolioCoverThumbnail.jpeg(cover),
+                  let sealed = try? CloudSyncBox.sealData(jpeg, code: code) else { continue }
+            let id = UUID().uuidString
+            do {
+                try await Self.putText(sealed, slot: CloudSyncBox.coverSlot(code: code, id: id))
+                store.update(b.id) {
+                    $0.coverSourceURL = Self.coverScheme + id
+                    $0.metaEditedAt = Date()
+                }
+            } catch {
+                FolioLog.log("Folio Sync: couldn't send a cover: \(error.localizedDescription)", "sync")
+            }
+        }
+    }
+
+    static let coverScheme = "folio-cover:"
+    static let pendingCover = "folio-cover:pending"
+
 
     /// Takes details edited on another device. The file itself isn't rewritten.
     private func applyMeta(_ m: CloudSyncMeta, to id: UUID, store: LibraryStore) {
@@ -368,11 +521,22 @@ final class FolioCloudSync {
             b.coverSourceURL = m.cover
             b.metaEditedAt = m.editedAt
         }
-        guard let cover = m.cover, cover != before.coverSourceURL, let url = URL(string: cover) else { return }
+        guard let cover = m.cover, cover != before.coverSourceURL, cover != Self.pendingCover else { return }
+        let code = code
         Task {
-            guard let png = try? await LibraryStore.downloadCoverPNG(url), store.book(id) != nil else { return }
-            let name = "\(id.uuidString)-meta-\(UUID().uuidString).png"
-            guard (try? png.write(to: store.coversDir.appendingPathComponent(name), options: .atomic)) != nil else { return }
+            let image: Data?
+            let ext: String
+            if cover.hasPrefix(Self.coverScheme) {
+                let slot = CloudSyncBox.coverSlot(code: code, id: String(cover.dropFirst(Self.coverScheme.count)))
+                image = try? CloudSyncBox.openData(try await Self.getText(slot: slot), code: code)
+                ext = "jpg"
+            } else if let url = URL(string: cover) {
+                image = try? await LibraryStore.downloadCoverPNG(url)
+                ext = "png"
+            } else { return }
+            guard let image, !image.isEmpty, store.book(id) != nil else { return }
+            let name = "\(id.uuidString)-meta-\(UUID().uuidString).\(ext)"
+            guard (try? image.write(to: store.coversDir.appendingPathComponent(name), options: .atomic)) != nil else { return }
             store.update(id) { $0.coverFileName = name }
         }
     }
@@ -443,6 +607,23 @@ final class FolioCloudSync {
             FolioLog.log("Folio Sync: the synced document was unreadable, rewriting it", "sync")
             return CloudSyncChannel()
         }
+    }
+
+    nonisolated static func putText(_ text: String, slot: String) async throws {
+        var request = URLRequest(url: store.appendingPathComponent(slot))
+        request.httpMethod = "POST"
+        request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(text.utf8)
+        let (_, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw ServerError(status: status) }
+    }
+
+    nonisolated static func getText(slot: String) async throws -> String {
+        let (data, response) = try await session.data(for: CloudSyncBox.readRequest(store.appendingPathComponent(slot)))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw ServerError(status: status) }
+        return String(decoding: data, as: UTF8.self)
     }
 
     nonisolated static func put(_ channel: CloudSyncChannel, to url: URL, code: String) async throws {

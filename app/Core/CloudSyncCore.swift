@@ -77,6 +77,16 @@ struct CloudSyncValue: Codable, Equatable {
     var updatedAt: Date
 }
 
+/// A book file this device put in the store for another device that
+/// couldn't download it from a source: sealed pieces in their own slots.
+struct CloudSyncFile: Codable, Equatable {
+    var chunks: Int
+    var size: Int
+    var sha: String
+    var fileName: String
+    var offeredAt: Date
+}
+
 struct CloudSyncDeviceDoc: Codable, Equatable {
     var deviceName: String
     var platform: String
@@ -84,11 +94,20 @@ struct CloudSyncDeviceDoc: Codable, Equatable {
     var books: [CloudSyncRecord]
     /// Settings by name. Absent in documents from versions before 1.0.134.
     var values: [String: CloudSyncValue]? = nil
+    /// Books removed here, by key, with when: other devices remove them too.
+    var removed: [String: Date]? = nil
+    /// Books this device needs the file of, by sync name.
+    var wants: [String]? = nil
+    /// Files this device has put in the store, by sync name.
+    var files: [String: CloudSyncFile]? = nil
 
     /// Equal apart from when it was saved.
     func sameContent(as other: CloudSyncDeviceDoc) -> Bool {
         deviceName == other.deviceName && platform == other.platform && books == other.books
             && (values ?? [:]) == (other.values ?? [:])
+            && (removed ?? [:]) == (other.removed ?? [:])
+            && (wants ?? []) == (other.wants ?? [])
+            && (files ?? [:]) == (other.files ?? [:])
     }
 }
 
@@ -139,6 +158,46 @@ enum CloudSyncBox {
         return request
     }
 
+    /// Book files go in pieces small enough for the store, each sealed alone.
+    static let chunkSize = 120_000
+
+    static func fileSlot(code: String, name: String, index: Int) -> String {
+        slot(for: "\(code)|file|\(name)|\(index)")
+    }
+
+    static func coverSlot(code: String, id: String) -> String {
+        slot(for: "\(code)|cover|\(id)")
+    }
+
+    static func sealData(_ data: Data, code: String) throws -> String {
+        guard let box = try AES.GCM.seal(data, using: key(for: code)).combined else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        return prefix + box.base64EncodedString()
+    }
+
+    static func openData(_ text: String, code: String) throws -> Data {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix(prefix), let raw = Data(base64Encoded: String(text.dropFirst(prefix.count))) else {
+            throw CocoaError(.coderReadCorrupt)
+        }
+        return try AES.GCM.open(AES.GCM.SealedBox(combined: raw), using: key(for: code))
+    }
+
+    static func chunks(of data: Data, code: String) throws -> [String] {
+        try stride(from: 0, to: max(data.count, 1), by: chunkSize).map { start in
+            try sealData(data.subdata(in: start..<min(start + chunkSize, data.count)), code: code)
+        }
+    }
+
+    static func join(_ chunks: [String], code: String) throws -> Data {
+        try chunks.reduce(into: Data()) { $0.append(try openData($1, code: code)) }
+    }
+
+    static func sha(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// An empty slot is an empty channel.
     static func open(_ text: String, code: String) throws -> CloudSyncChannel {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -168,6 +227,12 @@ struct CloudSyncState: Codable {
     var skipKeys: Set<String>? = nil
     /// Downloads started for other devices' books: job → that book's sync name.
     var fetchJobs: [UUID: String]? = nil
+    /// Books removed here, by key, for other devices to remove too.
+    var tombstones: [String: Date]? = nil
+    /// Sync names of books whose file this device needs from another device.
+    var wants: Set<String>? = nil
+    /// Files this device put in the store for others, by sync name.
+    var offers: [String: CloudSyncFile]? = nil
 }
 
 // MARK: - Merging (pure, so checks can run it without the app)
@@ -273,6 +338,32 @@ enum CloudSyncMerge {
             seen.formUnion(record.keys)
         }
         return out
+    }
+
+    struct LocalBookDates {
+        var id: UUID
+        var keys: [String]
+        var addedAt: Date
+        var lastOpenedAt: Date?
+    }
+
+    /// Books another device removed after this device last added or opened
+    /// them: those go here too. A book read here since stays.
+    static func removals(local: [LocalBookDates], peers: [CloudSyncDeviceDoc]) -> [UUID] {
+        var removedAt: [String: Date] = [:]
+        for doc in peers {
+            // A key that device still has on another book (a second copy) doesn't count.
+            let kept = Set(doc.books.flatMap(\.keys))
+            for (key, when) in doc.removed ?? [:] where !kept.contains(key) && (removedAt[key] ?? .distantPast) < when {
+                removedAt[key] = when
+            }
+        }
+        guard !removedAt.isEmpty else { return [] }
+        return local.compactMap { b in
+            guard let when = b.keys.compactMap({ removedAt[$0] }).max() else { return nil }
+            let touched = max(b.addedAt, b.lastOpenedAt ?? .distantPast)
+            return when > touched ? b.id : nil
+        }
     }
 
     /// Gives each synced setting the time it last changed. A setting never

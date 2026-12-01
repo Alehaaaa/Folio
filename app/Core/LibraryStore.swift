@@ -600,8 +600,9 @@ final class LibraryStore {
             if let newCover { b.coverFileName = newCover }
             if let url = choice.coverURL, url.scheme == "https" || url.scheme == "http" {
                 b.coverSourceURL = url.absoluteString
-            } else if choice.coverURL != nil {
-                b.coverSourceURL = nil
+            } else if choice.coverURL != nil, newCover != nil {
+                // Picked from Files: Folio Sync sends a copy with the next sync.
+                b.coverSourceURL = "folio-cover:pending"
             }
             b.genres = choice.genres?.isEmpty == false ? choice.genres : nil
             b.metaEditedAt = Date()

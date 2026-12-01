@@ -127,5 +127,23 @@ check(CloudSyncMerge.incoming(local: [phone: sameMeta], peers: [CloudSyncDeviceD
 let oldDoc = try! JSONDecoder.folioSync.decode(CloudSyncRecord.self, from: Data(#"{"keys":["t:a"],"title":"T","author":"A","progress":0,"chapter":0,"fraction":0,"pdfPage":0,"status":"none","collections":[],"updatedAt":0}"#.utf8))
 check(oldDoc.meta == nil && oldDoc.format == nil, "records from older versions still open")
 
+// Removals: a book removed elsewhere goes, unless read here since or still kept there.
+let gone = UUID(), readSince = UUID(), keptCopy = UUID()
+let removedDoc = CloudSyncDeviceDoc(deviceName: "Mac", platform: "mac", savedAt: later,
+    books: [rec(["hc:7"], progress: 0)], removed: ["t:gone": later, "t:read": later, "hc:7": later])
+let removedIDs = CloudSyncMerge.removals(local: [
+    .init(id: gone, keys: ["t:gone"], addedAt: t0, lastOpenedAt: t0),
+    .init(id: readSince, keys: ["t:read"], addedAt: t0, lastOpenedAt: later.addingTimeInterval(10)),
+    .init(id: keptCopy, keys: ["hc:7"], addedAt: t0, lastOpenedAt: nil),
+], peers: [removedDoc])
+check(removedIDs == [gone], "a removal elsewhere removes the book, not one read since or one that device still has")
+
+// Files go through the store in sealed pieces and come back whole.
+let payload = Data((0..<300_000).map { UInt8($0 % 251) })
+let pieces = try! CloudSyncBox.chunks(of: payload, code: "ABCDEFGHJKLMNPQR")
+check(pieces.count == 3 && pieces.allSatisfy { $0.count < 200_000 }, "a 300 KB file goes in three pieces under 200 KB")
+check((try? CloudSyncBox.join(pieces, code: "ABCDEFGHJKLMNPQR")) == payload, "the pieces join back to the same file")
+check((try? CloudSyncBox.join(pieces, code: "ZZZZZZZZZZZZZZZZ")) == nil, "another sync code can't open them")
+
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("All merge checks passed")
