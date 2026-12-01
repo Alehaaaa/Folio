@@ -28,7 +28,7 @@ struct FolioReadingGoals {
         var days = 0
         var day = weekStart
         while day <= today {
-            if (store.data.secondsByDay[day.dayKey] ?? 0) >= goalSeconds { days += 1 }
+            if store.secondsRead(day.dayKey) >= goalSeconds { days += 1 }
             guard let next = cal.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
@@ -161,7 +161,7 @@ struct FolioMobileReadingActivity: View {
         let today = cal.startOfDay(for: Date())
         return (0..<7).reversed().compactMap { ago in
             guard let day = cal.date(byAdding: .day, value: -ago, to: today) else { return nil }
-            let seconds = store.data.secondsByDay[Self.keyFormat.string(from: day)] ?? 0
+            let seconds = store.secondsRead(Self.keyFormat.string(from: day))
             return Day(date: day, minutes: seconds / 60)
         }
     }
@@ -169,7 +169,7 @@ struct FolioMobileReadingActivity: View {
     /// The longest run of days that met today's goal.
     private var bestStreak: Int {
         let goalSeconds = Double(goal) * 60
-        let days = store.data.secondsByDay
+        let days = store.allSecondsByDay
             .filter { $0.value >= goalSeconds }
             .compactMap { Self.keyFormat.date(from: $0.key) }
             .map { Calendar.current.startOfDay(for: $0) }
@@ -191,7 +191,7 @@ struct FolioMobileReadingActivity: View {
 
     private var hoursThisYear: Double {
         let year = String(Calendar.current.component(.year, from: Date()))
-        return store.data.secondsByDay.filter { $0.key.hasPrefix(year) }.values.reduce(0, +) / 3600
+        return store.allSecondsByDay.filter { $0.key.hasPrefix(year) }.values.reduce(0, +) / 3600
     }
 
     private var finishedThisYear: [LocalBook] {

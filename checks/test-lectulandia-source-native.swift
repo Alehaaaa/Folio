@@ -85,3 +85,5 @@ struct LectulandiaNativeTest {
         await runtime.close()
     }
 }
+
+@MainActor enum FolioSyncedValues { static func changed() {} }

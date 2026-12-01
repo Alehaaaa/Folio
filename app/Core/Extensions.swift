@@ -923,6 +923,61 @@ final class ExtensionStore {
     private func persist() {
         for i in installed { savedByID[i.id] = i.saved }
         if let d = try? JSONEncoder().encode(savedByID) { try? d.write(to: savedURL, options: .atomic) }
+        FolioSyncedValues.changed()
+    }
+
+    // MARK: Folio Sync
+
+    /// Source order, which extensions are on and their settings, the same on
+    /// every device. Extensions installed on only some devices keep theirs.
+    private struct SyncedSettings: Codable {
+        var sourceOrder: [String]
+        var metadataOrder: [String]
+        var enabled: [String: Bool]
+        var config: [String: [String: [String]]]
+    }
+    private static let foreignKey = "folio.extensions.syncedElsewhere"
+
+    var syncJSON: String? {
+        var all = savedByID
+        for i in installed { all[i.id] = i.saved }
+        var settings = (UserDefaults.standard.data(forKey: Self.foreignKey))
+            .flatMap { try? JSONDecoder().decode(SyncedSettings.self, from: $0) }
+            ?? SyncedSettings(sourceOrder: [], metadataOrder: [], enabled: [:], config: [:])
+        settings.sourceOrder = sourceOrder
+        settings.metadataOrder = UserDefaults.standard.stringArray(forKey: Self.metadataOrderKey) ?? []
+        for (id, saved) in all {
+            settings.enabled[id] = saved.enabled
+            settings.config[id] = saved.config.isEmpty ? nil : saved.config
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(settings)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    func adoptSynced(_ json: String) {
+        guard let theirs = try? JSONDecoder().decode(SyncedSettings.self, from: Data(json.utf8)) else { return }
+        if theirs.sourceOrder != sourceOrder { setSourceOrder(theirs.sourceOrder) }
+        setMetadataOrder(theirs.metadataOrder)
+        var foreign = SyncedSettings(sourceOrder: [], metadataOrder: [], enabled: [:], config: [:])
+        for (id, on) in theirs.enabled {
+            let config = theirs.config[id] ?? [:]
+            if let i = installed.firstIndex(where: { $0.id == id }) {
+                guard installed[i].saved.enabled != on || installed[i].saved.config != config else { continue }
+                installed[i].saved.enabled = on
+                installed[i].saved.config = config
+                installed[i].runtime.configure(config)
+            } else if savedByID[id] != nil {
+                savedByID[id]?.enabled = on
+                savedByID[id]?.config = config
+            } else {
+                foreign.enabled[id] = on
+                foreign.config[id] = theirs.config[id]
+            }
+        }
+        UserDefaults.standard.set(try? JSONEncoder().encode(foreign), forKey: Self.foreignKey)
+        for i in installed { savedByID[i.id] = i.saved }
+        if let d = try? JSONEncoder().encode(savedByID) { try? d.write(to: savedURL, options: .atomic) }
     }
 
     /// True once the extensions have been read at least once.

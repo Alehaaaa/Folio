@@ -917,15 +917,22 @@ final class LibraryStore {
     func addCollection(_ name: String) -> UUID {
         let c = BookCollection(name: name)
         data.collections.append(c)
+        noteCollection(added: name)
         save()
         return c.id
     }
 
     func renameCollection(_ id: UUID, _ name: String) {
-        if let i = data.collections.firstIndex(where: { $0.id == id }) { data.collections[i].name = name; save() }
+        if let i = data.collections.firstIndex(where: { $0.id == id }) {
+            noteCollection(removed: data.collections[i].name)
+            data.collections[i].name = name
+            noteCollection(added: name)
+            save()
+        }
     }
 
     func deleteCollection(_ id: UUID) {
+        if let c = data.collections.first(where: { $0.id == id }) { noteCollection(removed: c.name) }
         data.collections.removeAll { $0.id == id }
         for i in data.books.indices { data.books[i].collections.remove(id) }
         save()
@@ -937,7 +944,36 @@ final class LibraryStore {
         }
     }
 
+    /// Dates for Folio Sync, so other devices add, rename and delete collections too.
+    private func noteCollection(added name: String? = nil, removed old: String? = nil) {
+        let now = Date()
+        if let name {
+            var added = data.collectionsAddedAt ?? [:]
+            added[name] = now
+            data.collectionsAddedAt = added
+        }
+        if let old {
+            var removed = data.collectionsRemovedAt ?? [:]
+            removed[old] = now
+            data.collectionsRemovedAt = removed
+        }
+    }
+
     // MARK: Reading goals (Books' ReadingActivityService: dailyGoal, booksPerYear)
+
+    /// Seconds read each day on every synced device.
+    var allSecondsByDay: [String: Double] {
+        var all = data.secondsByDay
+        for days in (data.peerSecondsByDay ?? [:]).values {
+            for (day, seconds) in days { all[day, default: 0] += seconds }
+        }
+        return all
+    }
+
+    /// Seconds read on a day on every synced device: this one's plus the others'.
+    func secondsRead(_ dayKey: String) -> Double {
+        (data.secondsByDay[dayKey] ?? 0) + (data.peerSecondsByDay ?? [:]).values.reduce(0) { $0 + ($1[dayKey] ?? 0) }
+    }
 
     func addReading(seconds: Double) {
         guard seconds > 0 else { return }
@@ -945,7 +981,7 @@ final class LibraryStore {
         save()
     }
 
-    var todayMinutes: Double { (data.secondsByDay[Date().dayKey] ?? 0) / 60 }
+    var todayMinutes: Double { secondsRead(Date().dayKey) / 60 }
 
     var isDailyGoalCompleted: Bool { todayMinutes >= Double(data.goals.dailyMinutes) }
 
@@ -955,8 +991,8 @@ final class LibraryStore {
         var day = Date()
         var count = 0
         let goal = Double(data.goals.dailyMinutes) * 60
-        if (data.secondsByDay[day.dayKey] ?? 0) < goal { day = cal.date(byAdding: .day, value: -1, to: day)! }
-        while (data.secondsByDay[day.dayKey] ?? 0) >= goal && count < 3650 {
+        if secondsRead(day.dayKey) < goal { day = cal.date(byAdding: .day, value: -1, to: day)! }
+        while secondsRead(day.dayKey) >= goal && count < 3650 {
             count += 1
             day = cal.date(byAdding: .day, value: -1, to: day)!
         }
@@ -965,7 +1001,7 @@ final class LibraryStore {
 
     func minutes(daysAgo: Int) -> Double {
         let d = Calendar.current.date(byAdding: .day, value: -daysAgo, to: Date())!
-        return (data.secondsByDay[d.dayKey] ?? 0) / 60
+        return secondsRead(d.dayKey) / 60
     }
 
     var finishedThisYear: Int {

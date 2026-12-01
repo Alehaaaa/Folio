@@ -222,6 +222,13 @@ struct LibraryData: Codable {
     var secondsByDay: [String: Double] = [:]
     var goals = ReadingGoals()
     var tracked: [TrackedBook] = []
+    /// Folio Sync: when each collection (by name) was made and removed, so a
+    /// collection deleted or renamed on one device goes on the others too.
+    var collectionsAddedAt: [String: Date]? = nil
+    var collectionsRemovedAt: [String: Date]? = nil
+    /// Folio Sync: reading time on your other devices, by device and day,
+    /// added to this device's own for goals and streaks.
+    var peerSecondsByDay: [String: [String: Double]]? = nil
 }
 
 enum LibraryFilter: String, CaseIterable, Hashable, Identifiable {

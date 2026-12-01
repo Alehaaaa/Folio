@@ -226,6 +226,18 @@ final class FolioBookOverrides {
         })
     }
 
+    /// Folio Sync: the edition each book page showed, so lists match everywhere.
+    var shownSyncJSON: String? { shown.isEmpty ? nil : FolioSyncedJSON.encode(shown) }
+
+    /// Takes another device's shown editions over this one's, keeping the rest.
+    func adoptShown(_ json: String) {
+        guard let theirs: [Int: FolioShownEdition] = FolioSyncedJSON.decode(json) else { return }
+        shown.merge(theirs) { _, new in new }
+        if let data = try? JSONEncoder().encode(shown) {
+            UserDefaults.standard.set(data, forKey: Self.shownKey)
+        }
+    }
+
     /// Takes another device's edits.
     func adoptSynced(_ json: String) {
         guard let theirs: [Int: FolioBookOverride] = FolioSyncedJSON.decode(json) else { return }

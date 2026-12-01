@@ -91,6 +91,8 @@ struct CloudSyncFile: Codable, Equatable {
     var sha: String
     var fileName: String
     var offeredAt: Date
+    /// On a WebDAV server: the file's place there, instead of sealed pieces.
+    var path: String? = nil
 }
 
 struct CloudSyncDeviceDoc: Codable, Equatable {
@@ -245,6 +247,8 @@ struct CloudSyncState: Codable {
     var sourceTried: Set<String>? = nil
     /// Pictures picked from Files (covers of books you don't own) already in the store.
     var sentPictures: Set<String>? = nil
+    /// WebDAV: each book's file as last uploaded (name, size, date), by sync name.
+    var davUploads: [String: String]? = nil
 }
 
 // MARK: - Merging (pure, so checks can run it without the app)

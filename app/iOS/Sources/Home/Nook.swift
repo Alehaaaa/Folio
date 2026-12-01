@@ -326,6 +326,41 @@ final class FolioNookStore {
         if !shown.isEmpty { FolioWidgetBridge.publish(reload: true) }
     }
 
+    // MARK: Folio Sync
+
+    private struct Synced: Codable {
+        var order: [String]
+        var hidden: [String: String]
+        var pinned: [HCBook]
+    }
+
+    /// The shelf's order, hidden books and books put there by hand. Library
+    /// books without a Hardcover link go out by title, the same on every device.
+    var syncJSON: String? {
+        var seen = Set<String>()
+        let shared = order.map(Self.sharedKey).filter { seen.insert($0).inserted }
+        var hiddenShared: [String: String] = [:]
+        for (key, title) in hidden { hiddenShared[Self.sharedKey(key)] = title }
+        return FolioSyncedJSON.encode(Synced(order: shared, hidden: hiddenShared, pinned: pinned))
+    }
+
+    /// Takes another device's shelf. Books only this device has keep their places after.
+    func adoptSynced(_ json: String) {
+        guard let theirs: Synced = FolioSyncedJSON.decode(json), !holding else { return }
+        order = theirs.order
+        hidden = theirs.hidden
+        pinned = theirs.pinned
+        save()
+        if !shown.isEmpty { register(shown) }
+    }
+
+    private static func sharedKey(_ key: String) -> String {
+        guard key.hasPrefix("book-"), let id = UUID(uuidString: String(key.dropFirst(5))),
+              let book = LibraryStore.shared.book(id) else { return key }
+        let match = BookMatch.key(author: book.author, title: book.title)
+        return match.isEmpty ? key : "key-" + match
+    }
+
     /// The nook's books as Home last built them, for the widgets.
     @ObservationIgnored private(set) var shown: [FolioNookItem] = []
 

@@ -169,6 +169,43 @@ final class ReaderPrefsStore {
         if let d = try? JSONEncoder().encode(prefs) { UserDefaults.standard.set(d, forKey: "readerPrefs") }
     }
 
+    // MARK: Folio Sync
+
+    /// The reader's look goes to every device; text size, margins and columns
+    /// stay with each screen.
+    private struct SyncedLook: Codable {
+        var appearance: String
+        var prefs: ReaderPrefs
+    }
+
+    private static func screenless(_ p: ReaderPrefs) -> ReaderPrefs {
+        var p = p
+        let plain = ReaderPrefs()
+        p.fontSizeIndex = plain.fontSizeIndex
+        p.customMargins = plain.customMargins
+        p.margins = plain.margins
+        p.multipleColumns = plain.multipleColumns
+        return p
+    }
+
+    var syncJSON: String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let look = SyncedLook(appearance: appearance.rawValue, prefs: Self.screenless(prefs))
+        return (try? encoder.encode(look)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    func adoptSynced(_ json: String) {
+        guard let look = try? JSONDecoder().decode(SyncedLook.self, from: Data(json.utf8)) else { return }
+        if let a = ReaderAppearance(rawValue: look.appearance), a != appearance { appearance = a }
+        var next = look.prefs
+        next.fontSizeIndex = prefs.fontSizeIndex
+        next.customMargins = prefs.customMargins
+        next.margins = prefs.margins
+        next.multipleColumns = prefs.multipleColumns
+        if next != prefs { prefs = next }
+    }
+
     func pickTheme(_ t: ReaderTheme) {
         // Theme swatches change the paper and ink palette only. Readers choose
         // typography independently, and changing colors must not repaginate

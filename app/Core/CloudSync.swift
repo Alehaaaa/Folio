@@ -65,6 +65,57 @@ final class FolioCloudSync {
     }
     private(set) var code: String
 
+    /// Where devices meet: Folio's own store (a sync code, nothing to set
+    /// up) or your WebDAV server, which also keeps every book's file.
+    enum Backend: String { case folio, webdav }
+    private static let backendKey = "folio.cloudSync.backend"
+    private static let davAddressKey = "folio.webdav.address"
+    private static let davUserKey = "folio.webdav.user"
+    private(set) var backend: Backend
+    private(set) var webdavAddress: String
+    private(set) var webdavUser: String
+    /// The WebDAV server for this round, when that's where devices meet.
+    @ObservationIgnored private var dav: FolioWebDAV?
+
+    private var configuredDAV: FolioWebDAV? {
+        guard backend == .webdav, let base = FolioWebDAV.baseURL(webdavAddress) else { return nil }
+        return FolioWebDAV(base: base, user: webdavUser, password: FolioWebDAVKeychain.read() ?? "")
+    }
+
+    /// Checks the server, then syncs through it.
+    func useWebDAV(address: String, user: String, password: String) async throws {
+        guard let base = FolioWebDAV.baseURL(address) else {
+            throw NSError(domain: "Folio", code: 60, userInfo: [NSLocalizedDescriptionKey: "That isn't a web address."])
+        }
+        let user = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await FolioWebDAV(base: base, user: user, password: password).check()
+        FolioWebDAVKeychain.write(password)
+        webdavAddress = base.absoluteString
+        webdavUser = user
+        UserDefaults.standard.set(webdavAddress, forKey: Self.davAddressKey)
+        UserDefaults.standard.set(webdavUser, forKey: Self.davUserKey)
+        switchBackend(.webdav)
+        isEnabled = true
+    }
+
+    func useFolioServer() { switchBackend(.folio) }
+
+    private func switchBackend(_ next: Backend) {
+        guard next != backend else { requestSync(after: 0); return }
+        backend = next
+        UserDefaults.standard.set(next.rawValue, forKey: Self.backendKey)
+        // Files offered through the other store aren't there.
+        state.offers = nil
+        state.davUploads = nil
+        state.sentPictures = nil
+        saveState()
+        lastPushed = nil
+        peers = []
+        lastSync = nil
+        lastError = nil
+        requestSync(after: 0)
+    }
+
     private(set) var syncing = false
     private(set) var lastSync: Date?
     private(set) var lastError: String?
@@ -98,7 +149,12 @@ final class FolioCloudSync {
             code = fresh
         }
         isEnabled = env["FOLIO_SYNC_CODE"] != nil || defaults.bool(forKey: Self.enabledKey)
-        fetchBooks = defaults.object(forKey: Self.fetchKey) as? Bool ?? true
+        // Books from other devices always come: the option to turn it off is gone (1.0.147).
+        fetchBooks = true
+        defaults.removeObject(forKey: Self.fetchKey)
+        backend = Backend(rawValue: defaults.string(forKey: Self.backendKey) ?? "") ?? .folio
+        webdavAddress = defaults.string(forKey: Self.davAddressKey) ?? ""
+        webdavUser = defaults.string(forKey: Self.davUserKey) ?? ""
         state = CloudSyncState()
         if let raw = try? Data(contentsOf: stateURL),
            let saved = try? JSONDecoder.folioSync.decode(CloudSyncState.self, from: raw) {
@@ -125,10 +181,15 @@ final class FolioCloudSync {
             guard let job = note.userInfo?["jobID"] as? UUID else { return }
             MainActor.assumeIsolated { self?.fetchFailed(job: job) }
         }
+        // Settings saved anywhere (the nook, preferences, extensions) go out soon after.
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settingsChanged() }
+        }
         requestSync(after: 0)
+        // Changes from other devices arrive within half a minute while the app is open.
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
                 await self?.syncNow()
             }
         }
@@ -162,6 +223,24 @@ final class FolioCloudSync {
         requestSync(after: wait)
     }
 
+    /// Defaults change often (and when another device's settings are taken),
+    /// so only a real difference in what syncs starts a round.
+    private func settingsChanged() {
+        guard isEnabled, pending == nil, !checkingSettings else { return }
+        checkingSettings = true
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self else { return }
+            self.checkingSettings = false
+            guard self.pending == nil, !self.syncing else { return }
+            let now = FolioSyncedValues.current()
+            let stamps = self.state.valueStamps ?? [:]
+            guard now.contains(where: { stamps[$0.key]?.fingerprint != $0.value }) else { return }
+            self.localChanged()
+        }
+    }
+    @ObservationIgnored private var checkingSettings = false
+
     func requestSync(after seconds: Double) {
         pending?.cancel()
         pending = Task { [weak self] in
@@ -190,7 +269,11 @@ final class FolioCloudSync {
         let code = code
         let url = Self.store.appendingPathComponent(CloudSyncBox.slot(for: code))
         do {
-            let channel = try await Self.fetch(url, code: code)
+            dav = configuredDAV
+            if backend == .webdav && dav == nil {
+                throw NSError(domain: "Folio", code: 61, userInfo: [NSLocalizedDescriptionKey: "Set up your WebDAV server"])
+            }
+            let channel = try await loadChannel(url, code: code)
             giveSyncKeys(store)
             let local = CloudSyncMerge.stamp(store.books.map { ($0.id, Self.record($0, store)) }, state: &state, now: Date())
             let peerDocs = channel.devices.filter { $0.key != state.deviceID }.map(\.value)
@@ -213,7 +296,11 @@ final class FolioCloudSync {
             applied += removeRemovedElsewhere(peerDocs, store: store)
             lastFetched = fetchMissing(from: peerDocs, store: store)
             await uploadPickedCovers(store: store, code: code)
-            await offerWantedFiles(peerDocs, store: store, code: code)
+            if let dav {
+                await uploadLibrary(dav, peers: peerDocs, store: store)
+            } else {
+                await offerWantedFiles(peerDocs, store: store, code: code)
+            }
 
             // Settings: take newer copies from other devices, then stamp what this device holds.
             var values = CloudSyncMerge.stampValues(FolioSyncedValues.current(), state: &state, now: Date())
@@ -250,11 +337,11 @@ final class FolioCloudSync {
             if !(channel.devices[state.deviceID].map { $0.sameContent(as: mine) } ?? false) {
                 // The whole document is rewritten, so read it again just
                 // before, to keep what other devices wrote in the meantime.
-                var latest = (try? await Self.fetch(url, code: code)) ?? channel
+                var latest = (try? await loadChannel(url, code: code)) ?? channel
                 latest.devices[state.deviceID] = mine
                 let cutoff = Date().addingTimeInterval(-180 * 24 * 3600)
                 latest.devices = latest.devices.filter { $0.key == state.deviceID || $0.value.savedAt > cutoff }
-                try await Self.put(latest, to: url, code: code)
+                try await saveChannel(latest, url, code: code)
                 lastPushed = mine
                 lastPushAt = Date()
             }
@@ -275,7 +362,11 @@ final class FolioCloudSync {
     private func apply(_ change: CloudSyncMerge.Incoming, to id: UUID, store: LibraryStore) {
         var collectionIDs: [String: UUID] = [:]
         if let r = change.record {
+            let removedAt = store.data.collectionsRemovedAt ?? [:]
+            let addedAt = store.data.collectionsAddedAt ?? [:]
             for name in r.collections {
+                // A collection deleted here since stays deleted.
+                if let gone = removedAt[name], (addedAt[name] ?? .distantPast) <= gone { continue }
                 if let c = store.data.collections.first(where: { $0.name == name }) {
                     collectionIDs[name] = c.id
                 } else {
@@ -485,11 +576,18 @@ final class FolioCloudSync {
             guard let offer = peers.lazy.compactMap({ $0.files?[name] }).first(where: { $0.chunks > 0 }) else { continue }
             if store.books.contains(where: { Self.keys($0).contains(name) }) { wants.remove(name); continue }
             do {
-                var chunks: [String] = []
-                for i in 0..<offer.chunks {
-                    chunks.append(try await Self.getText(slot: CloudSyncBox.fileSlot(code: code, name: name, index: i)))
+                let data: Data
+                if let path = offer.path {
+                    guard let dav, let bytes = try await dav.get(path) else { continue }
+                    data = bytes
+                } else {
+                    guard dav == nil else { continue }
+                    var chunks: [String] = []
+                    for i in 0..<offer.chunks {
+                        chunks.append(try await Self.getText(slot: CloudSyncBox.fileSlot(code: code, name: name, index: i)))
+                    }
+                    data = try CloudSyncBox.join(chunks, code: code)
                 }
-                let data = try CloudSyncBox.join(chunks, code: code)
                 guard CloudSyncBox.sha(data) == offer.sha else { continue }
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -516,11 +614,10 @@ final class FolioCloudSync {
     /// edited details can point other devices at it.
     private func uploadPickedCovers(store: LibraryStore, code: String) async {
         for b in store.books where b.coverSourceURL == Self.pendingCover {
-            guard let cover = store.coverURL(b), let jpeg = FolioCoverThumbnail.jpeg(cover),
-                  let sealed = try? CloudSyncBox.sealData(jpeg, code: code) else { continue }
+            guard let cover = store.coverURL(b), let jpeg = FolioCoverThumbnail.jpeg(cover) else { continue }
             let id = UUID().uuidString
             do {
-                try await Self.putText(sealed, slot: CloudSyncBox.coverSlot(code: code, id: id))
+                try await putPicture(jpeg, id: id, code: code)
                 store.update(b.id) {
                     $0.coverSourceURL = Self.coverScheme + id
                     $0.metaEditedAt = Date()
@@ -529,6 +626,88 @@ final class FolioCloudSync {
                 FolioLog.log("Folio Sync: couldn't send a cover: \(error.localizedDescription)", "sync")
             }
         }
+    }
+
+    // MARK: Where things are stored
+
+    private func loadChannel(_ url: URL, code: String) async throws -> CloudSyncChannel {
+        if let dav { return try await dav.loadChannel() }
+        return try await Self.fetch(url, code: code)
+    }
+
+    private func saveChannel(_ channel: CloudSyncChannel, _ url: URL, code: String) async throws {
+        if let dav { return try await dav.saveChannel(channel) }
+        try await Self.put(channel, to: url, code: code)
+    }
+
+    /// A small image (a cover) by id: sealed in Folio's store, or a JPEG in
+    /// the WebDAV folder's Covers.
+    private func putPicture(_ jpeg: Data, id: String, code: String) async throws {
+        if let dav { return try await dav.put("Covers/\(Self.davName(id)).jpg", jpeg, type: "image/jpeg") }
+        try await Self.putText(try CloudSyncBox.sealData(jpeg, code: code), slot: CloudSyncBox.coverSlot(code: code, id: id))
+    }
+
+    nonisolated private static func getPicture(id: String, code: String, dav: FolioWebDAV?) async -> Data? {
+        if let dav { return try? await dav.get("Covers/\(davName(id)).jpg") }
+        guard let text = try? await getText(slot: CloudSyncBox.coverSlot(code: code, id: id)) else { return nil }
+        return try? CloudSyncBox.openData(text, code: code)
+    }
+
+    nonisolated private static func davName(_ id: String) -> String {
+        String(id.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." ? $0 : "_" })
+    }
+
+    /// WebDAV: every book's own file goes to the server (a changed file goes
+    /// again), so any device can take it at any time; files of books gone
+    /// from every device leave it.
+    private func uploadLibrary(_ dav: FolioWebDAV, peers: [CloudSyncDeviceDoc], store: LibraryStore) async {
+        var offers = state.offers ?? [:]
+        var uploads = state.davUploads ?? [:]
+        var budget = 150 * 1024 * 1024
+        var here = Set<String>()
+        let fm = FileManager.default
+        for b in store.books {
+            guard let name = Self.keys(b).first(where: { $0.hasPrefix("t:") }) else { continue }
+            here.insert(name)
+            let file = store.fileURL(b)
+            guard let attrs = try? fm.attributesOfItem(atPath: file.path),
+                  (attrs[.type] as? FileAttributeType) == .typeRegular else { continue }
+            let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
+            let changed = Int((attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
+            let signature = "\(file.lastPathComponent)|\(size)|\(changed)"
+            if uploads[name] == signature, offers[name] != nil { continue }
+            // Another device already put the same file there.
+            if uploads[name] == nil, let theirs = peers.lazy.compactMap({ $0.files?[name] }).first(where: {
+                $0.path != nil && $0.size == size && $0.fileName == file.lastPathComponent
+            }) {
+                offers[name] = theirs
+                uploads[name] = signature
+                continue
+            }
+            guard budget > 0, let data = try? Data(contentsOf: file) else { continue }
+            let path = FolioWebDAV.bookPath(name: name, fileName: file.lastPathComponent)
+            do {
+                try await dav.put(path, data)
+                if let old = offers[name]?.path, old != path { try? await dav.delete(old) }
+                offers[name] = CloudSyncFile(chunks: 1, size: data.count, sha: CloudSyncBox.sha(data),
+                                             fileName: file.lastPathComponent, offeredAt: CloudSyncMerge.wire(Date()), path: path)
+                uploads[name] = signature
+                budget -= data.count
+                FolioLog.log("Folio Sync: put \(b.title) on the WebDAV server", "sync")
+            } catch {
+                FolioLog.log("Folio Sync: couldn't put \(b.title) on the WebDAV server: \(error.localizedDescription)", "sync")
+                break
+            }
+        }
+        // Books removed here: their file goes unless another device still offers it.
+        let stillOffered = Set(peers.flatMap { ($0.files ?? [:]).values.compactMap(\.path) })
+        for (name, offer) in offers where !here.contains(name) {
+            if let path = offer.path, !stillOffered.contains(path) { try? await dav.delete(path) }
+            offers[name] = nil
+            uploads[name] = nil
+        }
+        state.offers = offers
+        state.davUploads = uploads
     }
 
     // MARK: Pictures picked from Files
@@ -577,20 +756,18 @@ final class FolioCloudSync {
         var fetched = 0
         for name in names.sorted() {
             let file = dir.appendingPathComponent(name)
-            let slot = CloudSyncBox.coverSlot(code: code, id: Self.pictureScheme + name)
+            let id = Self.pictureScheme + name
             if fm.fileExists(atPath: file.path) {
-                guard !sent.contains(name), let jpeg = FolioCoverThumbnail.jpeg(file, maxPixels: 1200, quality: 0.8),
-                      let sealed = try? CloudSyncBox.sealData(jpeg, code: code) else { continue }
+                guard !sent.contains(name), let jpeg = FolioCoverThumbnail.jpeg(file, maxPixels: 1200, quality: 0.8) else { continue }
                 do {
-                    try await Self.putText(sealed, slot: slot)
+                    try await putPicture(jpeg, id: id, code: code)
                     sent.insert(name)
                 } catch {
                     FolioLog.log("Folio Sync: couldn't send a picked cover: \(error.localizedDescription)", "sync")
                 }
             } else if fetched < 6 {
                 fetched += 1
-                guard let text = try? await Self.getText(slot: slot),
-                      let image = try? CloudSyncBox.openData(text, code: code), !image.isEmpty,
+                guard let image = await Self.getPicture(id: id, code: code, dav: dav), !image.isEmpty,
                       (try? image.write(to: file, options: .atomic)) != nil else { continue }
                 sent.insert(name)
             }
@@ -641,12 +818,13 @@ final class FolioCloudSync {
         let rewrite = m.inFile == true && before.format == .epub
         guard cover != nil || rewrite else { return }
         let code = code
+        let dav = dav
         Task {
             var png: Data?
             if let cover {
                 if cover.hasPrefix(Self.coverScheme) {
-                    let slot = CloudSyncBox.coverSlot(code: code, id: String(cover.dropFirst(Self.coverScheme.count)))
-                    if let jpeg = try? CloudSyncBox.openData(try await Self.getText(slot: slot), code: code) {
+                    let id = String(cover.dropFirst(Self.coverScheme.count))
+                    if let jpeg = await Self.getPicture(id: id, code: code, dav: dav) {
                         png = await Self.png(fromImage: jpeg)
                     }
                 } else if let url = URL(string: cover) {

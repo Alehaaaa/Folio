@@ -220,3 +220,5 @@ struct JobSessionChecks {
         print("PASS approved cross-origin redirect strips browser headers; unapproved origin blocked")
     }
 }
+
+@MainActor enum FolioSyncedValues { static func changed() {} }

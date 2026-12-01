@@ -1,8 +1,8 @@
 import SwiftUI
 import WebKit
 
-/// Settings › Sync: this device's other devices first, then every reading
-/// service Folio keeps in step, Hardcover first, then encrypted DNS.
+/// Settings › Sync: your devices (Folio's store or WebDAV), the Kobo, then
+/// every reading service Folio keeps in step, Hardcover first, then encrypted DNS.
 struct FolioMobileSyncServicesView: View {
     @Environment(HardcoverClient.self) private var hardcover
     @State private var sync = FolioShelfSync.shared
@@ -25,7 +25,8 @@ struct FolioMobileSyncServicesView: View {
                         Label("Hardcover", systemImage: "books.vertical")
                     }
                 }
-                ForEach(ShelfService.allCases) { service in
+                // LibraryThing takes no progress and few statuses: offered only to those already using it.
+                ForEach(ShelfService.allCases.filter { $0 != .librarything || sync.isConnected($0) }) { service in
                     NavigationLink {
                         FolioMobileShelfServiceView(service: service)
                     } label: {
