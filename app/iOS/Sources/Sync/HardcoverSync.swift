@@ -55,12 +55,34 @@ enum FolioHardcoverMatch {
               let results = try? await hardcover.search(wanted) else { return nil }
         let firstAuthor = FolioAuthorNames.split(author).first ?? author
         // Search ranks the most-read edition first; take the first exact title and author.
+        // Open Library and Google Books hits (negative ids) are not Hardcover records.
         let match = results.first { candidate in
-            BookAutoMatch.sameTitle(wanted, plainTitle(candidate.title)) &&
+            candidate.id > 0 && BookAutoMatch.sameTitle(wanted, plainTitle(candidate.title)) &&
                 FolioAuthorNames.split(candidate.authors).contains { BookAutoMatch.sameAuthor(firstAuthor, $0) }
         }
         answers[key] = .some(match)
         return match
+    }
+
+    /// A book from another catalogue: by its title, then by its edition's ISBN (a
+    /// translation Hardcover files under the original title), then by the other
+    /// titles that catalogue knows it by ("Wackelkontakt" is "Short Circuit").
+    static func find(_ book: HCBook, title: String, author: String, hardcover: HardcoverClient) async -> HCBook? {
+        if let found = await find(title: title, author: author, hardcover: hardcover) { return found }
+        if let isbn = book.isbn, let id = try? await hardcover.bookID(isbn: isbn), id > 0,
+           let found = try? await hardcover.book(id: id) {
+            return found
+        }
+        var others = Array((book.alternateTitles ?? []).prefix(2))
+        if let key = FolioOpenLibrary.workKey(book.id) {
+            let known = others
+            let wikidata = await FolioWikidataSeries.titles(ofWork: key)
+            others += wikidata.filter { found in !known.contains { BookAutoMatch.sameTitle($0, found) } }
+        }
+        for other in others.prefix(4) where !BookAutoMatch.sameTitle(other, title) {
+            if let found = await find(title: other, author: author, hardcover: hardcover) { return found }
+        }
+        return nil
     }
 }
 

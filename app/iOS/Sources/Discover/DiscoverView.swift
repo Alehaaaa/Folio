@@ -180,7 +180,7 @@ struct FolioMobileDiscoverView: View {
             let books = try await HCPriority.$foreground.withValue(true) {
                 try await hardcover.search(text) { merged in
                     guard activeRequest == requestID, completedSearch == text else { return }
-                    FolioLog.log("Search \"\(text)\": \(merged.count) results with Open Library in \(took())", "search")
+                    FolioLog.log("Search \"\(text)\": \(merged.count) results with Open Library and Google Books in \(took())", "search")
                     searchHits = FolioMobileDiscoverySections.unique(merged)
                 }
             }

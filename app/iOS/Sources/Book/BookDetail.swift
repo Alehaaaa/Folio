@@ -179,7 +179,14 @@ struct FolioMobileBookDetail: View {
         // The same order as Home's reading shelf: your edit, the edition on your shelf,
         // the edition in your language, then the work's cover.
         edits?.coverURL ?? (local == nil ? myHardcoverBook?.book.imageURL : nil)
-            ?? shownEdition?.imageURL ?? (remote ?? initialRemote)?.imageURL
+            ?? shownEdition?.imageURL ?? googleEdition?.imageURL ?? (remote ?? initialRemote)?.imageURL
+    }
+
+    /// A translation found on Google Books keeps its own cover once the page has
+    /// matched it to the original work on Hardcover.
+    private var googleEdition: HCBook? {
+        guard local == nil, let initialRemote, FolioGoogleBooks.isGoogle(initialRemote) else { return nil }
+        return initialRemote
     }
 
     private var title: String {
@@ -1344,7 +1351,13 @@ struct FolioMobileBookDetail: View {
         guard linkedID == nil, hardcover.isConnected, local?.hardcoverManuallyUnlinked != true else { return }
         // Library EPUBs use the full matcher: ISBN, language and translated titles.
         if let local, local.format == .epub, await library.linkHardcoverNow(local.id) { return }
-        guard let match = await FolioHardcoverMatch.find(title: title, author: author, hardcover: hardcover),
+        var found: HCBook?
+        if let other = initialRemote, other.id < 0, local == nil {
+            found = await FolioHardcoverMatch.find(other, title: title, author: author, hardcover: hardcover)
+        } else {
+            found = await FolioHardcoverMatch.find(title: title, author: author, hardcover: hardcover)
+        }
+        guard let match = found,
               linkedID == nil else { return }
         if let local {
             library.update(local.id) {

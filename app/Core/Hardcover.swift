@@ -128,9 +128,13 @@ struct HCBook: Identifiable, Hashable, Codable {
     /// Other titles the same work is known by (the original, translations), when the
     /// source listed them. Read filters use them to spot a read book in another language.
     var alternateTitles: [String]? = nil
+    /// The edition's ISBN and language, for books found on Google Books.
+    var isbn: String? = nil
+    var language: String? = nil
 
     var webURL: URL? {
-        if id < 0 { return URL(string: "https://openlibrary.org/works/OL\(-id)W") }
+        if let isbn, FolioGoogleBooks.isGoogle(self) { return URL(string: "https://books.google.com/books?vid=ISBN\(isbn)") }
+        if id < 0, !FolioGoogleBooks.isGoogle(self) { return URL(string: "https://openlibrary.org/works/OL\(-id)W") }
         return slug.flatMap { URL(string: "https://hardcover.app/books/\($0)") }
     }
 
@@ -1003,8 +1007,15 @@ final class HardcoverClient {
         // Open Library is asked at the same time: Hardcover lacks many Spanish
         // books ("Yo, vieja"), and a book found there opens like any other.
         // It refuses one- and two-letter queries (HTTP 422), so those skip it.
+        // Google Books is asked too: recent translations ("Cortocircuito", the Spanish
+        // "Short Circuit") are often on neither Hardcover nor Open Library. Each is
+        // capped on its own, so a slow catalogue never holds the other back.
         let openLibrary: Task<[HCBook], Never>? = typed.count < 3 ? nil : Task {
-            (try? await FolioOpenLibrary.books(FolioOpenLibrary.search(typed, limit: 10, fresh: 6 * 60 * 60))) ?? []
+            async let open = Self.first(Task {
+                (try? await FolioOpenLibrary.books(FolioOpenLibrary.search(typed, limit: 10, fresh: 6 * 60 * 60))) ?? []
+            }, within: 4)
+            async let google = Self.first(Task { await FolioGoogleBooks.search(typed) }, within: 4)
+            return await open + google
         }
         var docs: [JSON] = []
         var editionRows: [JSON] = []
@@ -1048,12 +1059,9 @@ final class HardcoverClient {
         }
         let ranked = Self.rank(query: typed, docs: docs, editions: editionRows)
         guard let openLibrary else { return ranked }
-        // Hardcover has the exact title: Open Library has nothing to add.
-        if let first = ranked.first, Self.titleMatch(typed, first.title, authors: first.authors) == 0 {
-            openLibrary.cancel()
-            return ranked
-        }
-        // On screen, Hardcover's results show at once and Open Library's join when they arrive.
+        // On screen, Hardcover's results show at once and the other catalogues' join when
+        // they arrive. They are asked even when Hardcover has the exact title: a
+        // translation often shares its title with another author's book.
         if let more {
             let foundDocs = docs, foundEditions = editionRows
             Task {
@@ -1061,6 +1069,11 @@ final class HardcoverClient {
                 guard !extra.isEmpty, !Task.isCancelled else { return }
                 more(Self.rank(query: typed, docs: foundDocs, editions: foundEditions, openLibrary: extra))
             }
+            return ranked
+        }
+        // Matching a book page: Hardcover has the exact title, the others have nothing to add.
+        if let first = ranked.first, Self.titleMatch(typed, first.title, authors: first.authors) == 0 {
+            openLibrary.cancel()
             return ranked
         }
         let extra = await Self.first(openLibrary, within: 3)
@@ -1189,6 +1202,13 @@ final class HardcoverClient {
                 if s < score { score = s; book.title = alt }
             }
             guard score < 2 else { continue }
+            // Google Books lists every edition in every language: only titles the reader
+            // typed, never all of an author's books for a name search.
+            if FolioGoogleBooks.isGoogle(book) {
+                let byline = Set(BookAutoMatch.words(book.authors))
+                let titleWords = Set(BookAutoMatch.words(book.title))
+                guard BookAutoMatch.words(query).contains(where: { !byline.contains($0) || titleWords.contains($0) }) else { continue }
+            }
             let key = BookAutoMatch.words(book.title)
             let known = ranked.contains { other in
                 BookAutoMatch.words(other.book.title) == key && (other.book.authors.isEmpty || sharesAuthor(book, other.book))

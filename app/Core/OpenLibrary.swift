@@ -19,7 +19,8 @@ actor FolioOpenData {
     /// Open Library asks identified clients to stay under 3 requests a second.
     /// Wikidata's query service allows five queries at once; a quarter second
     /// apart keeps a page's two or three queries from queueing behind each other.
-    private static let spacing: [String: TimeInterval] = ["openlibrary.org": 0.34, "query.wikidata.org": 0.25]
+    private static let spacing: [String: TimeInterval] = ["openlibrary.org": 0.34, "query.wikidata.org": 0.25,
+                                                               "www.googleapis.com": 0.5]
     private var next: [String: Date] = [:]
     private var blockedUntil: [String: Date] = [:]
     private var memory: [String: (saved: Date, json: JSON)] = [:]
@@ -137,14 +138,14 @@ enum FolioOpenLibrary {
     ].joined(separator: ",")
 
     /// Open Library's work number for a negative Folio id, and back.
-    static func workKey(_ id: Int) -> String? { id < 0 ? "OL\(-id)W" : nil }
+    static func workKey(_ id: Int) -> String? { id < 0 && id > FolioGoogleBooks.idBase ? "OL\(-id)W" : nil }
     static func id(workKey key: String) -> Int? {
         let bare = key.replacingOccurrences(of: "/works/", with: "")
         guard bare.hasPrefix("OL"), bare.hasSuffix("W") else { return nil }
         return Int(bare.dropFirst(2).dropLast()).map { -$0 }
     }
 
-    static func isOpenLibrary(_ book: HCBook) -> Bool { book.id < 0 }
+    static func isOpenLibrary(_ book: HCBook) -> Bool { book.id < 0 && book.id > FolioGoogleBooks.idBase }
 
     static func coverURL(_ id: Int?, size: String = "L") -> URL? {
         guard let id, id > 0 else { return nil }
@@ -569,6 +570,27 @@ struct FolioWorkFacts: Hashable, Codable {
 }
 
 extension FolioWikidataSeries {
+    /// The titles Wikidata knows an Open Library work by, in English and the reading
+    /// language: "Wackelkontakt" (OL42650555W) is "Short Circuit" in English.
+    static func titles(ofWork key: String) async -> [String] {
+        let bare = key.replacingOccurrences(of: "/works/", with: "")
+        guard !bare.isEmpty, bare.allSatisfy({ $0.isLetter || $0.isNumber }) else { return [] }
+        let languages = Set(["en", BookLanguage.reading]).sorted().map { "\"\($0)\"" }.joined(separator: ", ")
+        let rows = (try? await sparql("""
+        SELECT DISTINCT ?title WHERE {
+          ?book wdt:P648 "\(bare)" .
+          { ?book rdfs:label ?title . FILTER(LANG(?title) IN (\(languages))) } UNION { ?book wdt:P1476 ?title }
+        } LIMIT 10
+        """, fresh: 14 * FolioOpenLibrary.day)) ?? []
+        var out: [String] = []
+        for row in rows {
+            guard let title = row["title"]["value"].string, !title.isEmpty,
+                  !out.contains(where: { BookAutoMatch.sameTitle($0, title) }) else { continue }
+            out.append(title)
+        }
+        return out
+    }
+
     /// Awards and characters for a book, found by its Open Library work.
     static func facts(of book: HCBook) async -> FolioWorkFacts {
         var key = FolioOpenLibrary.workKey(book.id)

@@ -17,6 +17,10 @@ feed = Path('app/iOS/Sources/Discover/DiscoverFeed.swift').read_text()
 topics = feed[feed.index('// MARK: - Topics'):feed.index('// MARK: - Discover page feed')]
 (out / 'Models.swift').write_text('import Foundation\n' + models + error + topics + '''
 enum BookLanguage { nonisolated(unsafe) static var reading = "en" }
+enum FolioGoogleBooks {
+  static let idBase = -1_000_000_000_000
+  static func isGoogle(_ book: HCBook) -> Bool { book.id <= idBase }
+}
 enum BookAutoMatch {
   static func sameAuthor(_ a: String, _ b: String) -> Bool { sameTitle(a, b) }
   static func sameTitle(_ a: String, _ b: String) -> Bool {
