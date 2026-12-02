@@ -357,6 +357,10 @@
 			isa = PBXBuildFile;
 			fileRef = 8BA16301742508E19E04482D /* ReadingReminders.swift */;
 		};
+		DB79482E4FF98E8431BEC2D1 /* SearchRank.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 05E7A0AD24FC33E7DB568CF3 /* SearchRank.swift */;
+		};
 		67B2B2B6EDF925010F13C59E /* WebDAVSync.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = C3987CBFD10EA505539103E6 /* WebDAVSync.swift */;
@@ -994,6 +998,12 @@
 			path = ReadingReminders.swift;
 			sourceTree = "<group>";
 		};
+		05E7A0AD24FC33E7DB568CF3 /* SearchRank.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SearchRank.swift;
+			sourceTree = "<group>";
+		};
 		C3987CBFD10EA505539103E6 /* WebDAVSync.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1268,6 +1278,7 @@
 				23D1E7212746E2C779306CBC /* ReaderScript.swift */,
 				BED126CA6FD726C84FC4B0D9 /* ReadingAnnotations.swift */,
 				8BA16301742508E19E04482D /* ReadingReminders.swift */,
+				05E7A0AD24FC33E7DB568CF3 /* SearchRank.swift */,
 				C3987CBFD10EA505539103E6 /* WebDAVSync.swift */,
 				7ED840A9370E7CA3835E82DD /* WebText.swift */,
 				0CE89E81DA04C85F16472F9C /* WidgetBridge.swift */,
@@ -1504,6 +1515,7 @@
 				29B6F2DD1DCB21E56CFC79A3 /* ReaderScript.swift in Sources */,
 				D8F0EAEBB8A1C8D9BE68D84E /* ReadingAnnotations.swift in Sources */,
 				19953FFAA8F4CECE41A64C2F /* ReadingReminders.swift in Sources */,
+				DB79482E4FF98E8431BEC2D1 /* SearchRank.swift in Sources */,
 				67B2B2B6EDF925010F13C59E /* WebDAVSync.swift in Sources */,
 				17C54DB96CCB1BA5F533D7D3 /* WebText.swift in Sources */,
 				8266CA00ADEBE392D3F5CE22 /* WidgetBridge.swift in Sources */,

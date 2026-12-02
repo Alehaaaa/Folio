@@ -24,7 +24,8 @@ enum FolioGoogleBooks {
         return idBase - Int(hash % 1_000_000_000_000_000)
     }
 
-    /// Volumes for a typed title, each edition once, with a cover and an author.
+    /// Volumes for a typed title, each edition once, with an author. A cover is not
+    /// required: new and forthcoming books often have none yet.
     static func search(_ text: String, limit: Int = 20) async -> [HCBook] {
         var parts = URLComponents(string: "https://www.googleapis.com/books/v1/volumes")!
         parts.queryItems = [URLQueryItem(name: "q", value: text), URLQueryItem(name: "printType", value: "books"),
@@ -44,7 +45,6 @@ enum FolioGoogleBooks {
         let cover = (info["imageLinks"]["thumbnail"].string ?? info["imageLinks"]["smallThumbnail"].string)
             .map { $0.replacingOccurrences(of: "http://", with: "https://").replacingOccurrences(of: "&edge=curl", with: "") }
             .flatMap(URL.init(string:))
-        guard cover != nil else { return nil }
         let year = info["publishedDate"].string.flatMap { Int($0.prefix(4)) }
         let pages = info["pageCount"].int.flatMap { $0 > 0 ? $0 : nil }
         var book = HCBook(id: id(volume: volume), title: title, authors: names.prefix(3).joined(separator: ", "),

@@ -1001,7 +1001,8 @@ final class HardcoverClient {
     /// (alternative_titles), so those are weighted like the main title, and
     /// editions published under exactly the typed title are asked for in the
     /// same request. A book found through an edition shows that edition's title.
-    func search(_ text: String, more: (@MainActor ([HCBook]) -> Void)? = nil) async throws -> [HCBook] {
+    func search(_ text: String, others: Bool = true,
+                more: (@MainActor ([HCBook]) -> Void)? = nil) async throws -> [HCBook] {
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return [] }
         // Open Library is asked at the same time: Hardcover lacks many Spanish
@@ -1010,8 +1011,9 @@ final class HardcoverClient {
         // Google Books is asked too: recent translations ("Cortocircuito", the Spanish
         // "Short Circuit") are often on neither Hardcover nor Open Library. Each is
         // capped on its own, so a slow catalogue never holds the other back.
-        let openLibrary: Task<[HCBook], Never>? = typed.count < 3 ? nil : Task {
-            async let open = Self.first(Task {
+        // Google Books takes two letters: "Ru" (Kim Thúy) and Chinese titles such as "活着".
+        let openLibrary: Task<[HCBook], Never>? = !others || typed.count < 2 ? nil : Task {
+            async let open: [HCBook] = typed.count < 3 ? [] : Self.first(Task {
                 (try? await FolioOpenLibrary.books(FolioOpenLibrary.search(typed, limit: 10, fresh: 6 * 60 * 60))) ?? []
             }, within: 4)
             async let google = Self.first(Task { await FolioGoogleBooks.search(typed) }, within: 4)
@@ -1026,14 +1028,14 @@ final class HardcoverClient {
                   search(query: $q, query_type: "Book", per_page: 30, page: 1, fields: "title,alternative_titles,series_names,author_names,isbns", weights: "5,5,2,1,1") { results }
                   editions(where: {title: {_in: $titles}, book: {users_count: {_gt: 0}}}, order_by: {users_count: desc}, limit: 15) { id title image { url } book { users_count \(Self.bookFields) } }
                 }
-                """, ["q": typed, "titles": Self.titleSpellings(typed)])
+                """, ["q": typed, "titles": FolioSearchRank.titleSpellings(typed)])
                 docs = Self.hits(d["search"]["results"])
                 editionRows = d["editions"].array
                 // Typed without accents ("se lo que estas pensando"), the exact-title
                 // editions filter misses "Sé lo que estás pensando", and only Hardcover's
                 // separate, unread translation record is left. The search does find that
                 // spelling, so the editions are asked for again under it.
-                let spelled = Self.accentedSpellings(typed, docs: docs, besides: Self.titleSpellings(typed))
+                let spelled = FolioSearchRank.accentedSpellings(typed, docs: docs, besides: FolioSearchRank.titleSpellings(typed))
                 if !spelled.isEmpty, let more = try? await query("""
                     query SearchEditions($titles: [String!]) {
                       editions(where: {title: {_in: $titles}, book: {users_count: {_gt: 0}}}, order_by: {users_count: desc}, limit: 15) { id title image { url } book { users_count \(Self.bookFields) } }
@@ -1055,9 +1057,9 @@ final class HardcoverClient {
             guard !(error is CancellationError), let openLibrary else { throw error }
             let extra = await Self.first(openLibrary, within: 4)
             guard !extra.isEmpty else { throw error }
-            return Self.rank(query: typed, docs: [], editions: [], openLibrary: extra)
+            return FolioSearchRank.rank(query: typed, docs: [], editions: [], openLibrary: extra)
         }
-        let ranked = Self.rank(query: typed, docs: docs, editions: editionRows)
+        let ranked = FolioSearchRank.rank(query: typed, docs: docs, editions: editionRows)
         guard let openLibrary else { return ranked }
         // On screen, Hardcover's results show at once and the other catalogues' join when
         // they arrive. They are asked even when Hardcover has the exact title: a
@@ -1067,17 +1069,17 @@ final class HardcoverClient {
             Task {
                 let extra = await openLibrary.value
                 guard !extra.isEmpty, !Task.isCancelled else { return }
-                more(Self.rank(query: typed, docs: foundDocs, editions: foundEditions, openLibrary: extra))
+                more(FolioSearchRank.rank(query: typed, docs: foundDocs, editions: foundEditions, openLibrary: extra))
             }
             return ranked
         }
         // Matching a book page: Hardcover has the exact title, the others have nothing to add.
-        if let first = ranked.first, Self.titleMatch(typed, first.title, authors: first.authors) == 0 {
+        if let first = ranked.first, FolioSearchRank.titleMatch(typed, first.title, authors: first.authors) == 0 {
             openLibrary.cancel()
             return ranked
         }
         let extra = await Self.first(openLibrary, within: 3)
-        return extra.isEmpty ? ranked : Self.rank(query: typed, docs: docs, editions: editionRows, openLibrary: extra)
+        return extra.isEmpty ? ranked : FolioSearchRank.rank(query: typed, docs: docs, editions: editionRows, openLibrary: extra)
     }
 
     /// A task's books, or none if it takes longer than `seconds`.
@@ -1094,157 +1096,10 @@ final class HardcoverClient {
         return []
     }
 
-    /// 0: the same title, 1: every typed title word is in the title, 2: anything else.
-    /// Words of the author's name typed after the title ("nombre del viento rothfuss") are ignored.
-    static func titleMatch(_ query: String, _ title: String, authors: String) -> Int {
-        let typed = BookAutoMatch.words(query)
-        let words = BookAutoMatch.words(title)
-        guard !words.isEmpty else { return 2 }
-        let authorWords = Set(BookAutoMatch.words(authors))
-        var wanted = typed.filter { !authorWords.contains($0) || words.contains($0) }
-        if wanted.isEmpty { wanted = typed }
-        if words == wanted { return 0 }
-        let all = Set(words)
-        let last = wanted.last ?? ""
-        let covered = wanted.dropLast().allSatisfy(all.contains) && (all.contains(last) || words.contains { $0.hasPrefix(last) })
-        if covered { return 1 }
-        // "isabel allende": every typed word names the author, so each of their books matches.
-        let names = BookAutoMatch.words(authors)
-        let typedLast = typed.last ?? ""
-        let byAuthor = !names.isEmpty && typed.dropLast().allSatisfy(authorWords.contains)
-            && (authorWords.contains(typedLast) || names.contains { $0.hasPrefix(typedLast) })
-        return byAuthor ? 1 : 2
-    }
-
-    /// The typed title as an edition would likely be catalogued: as typed,
-    /// sentence case ("El nombre del viento") and title case.
-    static func titleSpellings(_ text: String) -> [String] {
-        let typed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let sentence = typed.prefix(1).uppercased() + String(typed.dropFirst())
-        let lowerSentence = typed.prefix(1).uppercased() + String(typed.dropFirst()).lowercased()
-        let titled = typed.lowercased().capitalized
-        var out: [String] = []
-        for t in [typed, sentence, lowerSentence, titled] where !out.contains(t) { out.append(t) }
-        return out
-    }
-
-    /// Titles in the search results that are the typed title once accents and
-    /// case are ignored, spelled as catalogued, and not already asked for.
-    static func accentedSpellings(_ typed: String, docs: [JSON], besides asked: [String]) -> [String] {
-        let wanted = BookAutoMatch.words(typed)
-        guard !wanted.isEmpty else { return [] }
-        var out: [String] = []
-        for doc in docs {
-            let titles = [doc["title"].string].compactMap { $0 } + doc["alternative_titles"].array.compactMap(\.string)
-            for title in titles where BookAutoMatch.words(title) == wanted && !asked.contains(title) && !out.contains(title) {
-                out.append(title)
-            }
-        }
-        return Array(out.prefix(6))
-    }
-
     private static func hits(_ raw: JSON) -> [JSON] {
         var results = raw
         if case .string(let s) = results, let data = s.data(using: .utf8), let j = try? JSONDecoder().decode(JSON.self, from: data) { results = j }
         return results["hits"].array.map { $0["document"] }
-    }
-
-    /// Puts exact title matches first, in any language, and names each book by
-    /// the title the reader typed when that is one of its edition titles.
-    static func rank(query: String, docs: [JSON], editions: [JSON], openLibrary: [HCBook] = []) -> [HCBook] {
-        func match(_ title: String, authors: String) -> Int { titleMatch(query, title, authors: authors) }
-        var ranked: [(score: Int, readers: Int, book: HCBook)] = []
-        var index: [Int: Int] = [:]
-        func add(_ book: HCBook, score: Int, readers: Int) {
-            if let i = index[book.id] {
-                if score < ranked[i].score { ranked[i] = (score, max(readers, ranked[i].readers), book) }
-                return
-            }
-            index[book.id] = ranked.count
-            ranked.append((score, readers, book))
-        }
-        func readers(_ j: JSON) -> Int { j["users_count"].int ?? j["ratings_count"].int ?? 0 }
-        for doc in docs {
-            guard var book = HCBook.from(searchDocument: doc) else { continue }
-            var score = match(book.title, authors: book.authors)
-            if score > 0 {
-                for alt in doc["alternative_titles"].array.compactMap(\.string) {
-                    let s = match(alt, authors: book.authors)
-                    if s < score { score = s; book.title = alt; book.editionTitle = alt }
-                    if s == 0 { break }
-                }
-            }
-            add(book, score: score, readers: readers(doc))
-        }
-        for row in editions {
-            guard var book = HCBook.from(book: row["book"]), let title = row["title"].string else { continue }
-            if !BookAutoMatch.sameTitle(book.title, title) {
-                book.title = title
-                book.editionTitle = title
-                book.editionID = row["id"].int
-                if let cover = row["image"]["url"].string.flatMap(URL.init(string:)) { book.imageURL = cover }
-            }
-            add(book, score: 0, readers: readers(row["book"]))
-        }
-        // Hardcover keeps some translations as books of their own, often unread and
-        // without the author ("Amanecer rojo" next to "Red Rising"). When the real work
-        // is found under the same title, the copy is left out: the work's page shows
-        // that edition anyway, with its ratings, series and shelves.
-        func sharesAuthor(_ a: HCBook, _ b: HCBook) -> Bool {
-            let names = b.authors.components(separatedBy: ", ")
-            return a.authors.components(separatedBy: ", ").contains { name in names.contains { BookAutoMatch.sameAuthor(name, $0) } }
-        }
-        // Open Library books only fill gaps: a title Hardcover didn't find, once per author.
-        for var book in openLibrary {
-            var score = match(book.title, authors: book.authors)
-            for alt in book.alternateTitles ?? [] where score > 0 {
-                let s = match(alt, authors: book.authors)
-                if s < score { score = s; book.title = alt }
-            }
-            guard score < 2 else { continue }
-            // Google Books lists every edition in every language: only titles the reader
-            // typed, never all of an author's books for a name search.
-            if FolioGoogleBooks.isGoogle(book) {
-                let byline = Set(BookAutoMatch.words(book.authors))
-                let titleWords = Set(BookAutoMatch.words(book.title))
-                guard BookAutoMatch.words(query).contains(where: { !byline.contains($0) || titleWords.contains($0) }) else { continue }
-            }
-            let key = BookAutoMatch.words(book.title)
-            let known = ranked.contains { other in
-                BookAutoMatch.words(other.book.title) == key && (other.book.authors.isEmpty || sharesAuthor(book, other.book))
-            }
-            if !known { add(book, score: score, readers: book.ratingsCount ?? 0) }
-        }
-        // The same work listed twice (a translation kept as its own record, an Open
-        // Library copy, a second edition record) shows once: the best match, then the
-        // most read. A copy without an author goes only when the work is far more read.
-        let preferred = ranked.indices.sorted { a, b in
-            let x = ranked[a], y = ranked[b]
-            if x.score != y.score { return x.score < y.score }
-            if x.readers != y.readers { return x.readers > y.readers }
-            return a < b
-        }
-        var keptIndices = Set<Int>()
-        var shown: [(key: [String], readers: Int, book: HCBook)] = []
-        for i in preferred {
-            let entry = ranked[i]
-            let key = BookAutoMatch.words(entry.book.title)
-            let duplicate = !key.isEmpty && shown.contains { other in
-                guard other.key == key else { return false }
-                if entry.book.authors.isEmpty { return other.readers >= max(10, entry.readers * 5) }
-                return !other.book.authors.isEmpty && sharesAuthor(entry.book, other.book)
-            }
-            if duplicate { continue }
-            keptIndices.insert(i)
-            shown.append((key, entry.readers, entry.book))
-        }
-        let kept = ranked.indices.filter(keptIndices.contains).map { ranked[$0] }
-        // Matches first; among them the most-read work. Otherwise Hardcover's own order.
-        return kept.enumerated().sorted { a, b in
-            if a.element.score != b.element.score { return a.element.score < b.element.score }
-            if a.element.score < 2, a.element.readers != b.element.readers { return a.element.readers > b.element.readers }
-            return a.offset < b.offset
-        }.map(\.element.book)
     }
 
     /// Raw search documents, which also carry every edition title (alternative_titles).

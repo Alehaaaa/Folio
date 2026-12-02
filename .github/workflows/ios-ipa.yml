@@ -53,6 +53,7 @@ jobs:
           /tmp/folio-localized-edition-title
           swiftc -swift-version 5 app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift app/Core/LibraryMatch.swift checks/test-library-match.swift -o /tmp/folio-library-match
           /tmp/folio-library-match
+          bash checks/test-search-edge-cases.sh
           bash checks/test-navigation-root-reset.sh
           python3 checks/check-dns-coverage.py
           swiftc -swift-version 5 app/Core/WebText.swift checks/test-html-entities.swift -o /tmp/folio-html-entities

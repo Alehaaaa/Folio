@@ -23,7 +23,13 @@ enum BookAutoMatch {
 
     static func sameAuthor(_ lhs: String, _ rhs: String) -> Bool {
         let a = words(lhs)
-        guard a.count >= 2 else { return false }
+        guard a.count >= 2 else {
+            // Names in scripts written without spaces ("村上春樹", "刘慈欣") are one word:
+            // only the whole name, never part of it.
+            guard let name = a.first, name.count >= 2,
+                  name.unicodeScalars.contains(where: { $0.value >= 0x2E80 }) else { return false }
+            return words(rhs) == a
+        }
         // Inverted EPUB creator names such as "Backman, Fredrik" are common.
         // Only reorder a person's name; never accept a substring of a surname.
         let normalized = a.sorted()

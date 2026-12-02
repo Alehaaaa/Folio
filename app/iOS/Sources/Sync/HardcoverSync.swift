@@ -52,10 +52,10 @@ enum FolioHardcoverMatch {
         if let known = answers[key] { return known }
         let wanted = plainTitle(title)
         guard !BookAutoMatch.words(wanted).isEmpty,
-              let results = try? await hardcover.search(wanted) else { return nil }
+              let results = try? await hardcover.search(wanted, others: false) else { return nil }
         let firstAuthor = FolioAuthorNames.split(author).first ?? author
         // Search ranks the most-read edition first; take the first exact title and author.
-        // Open Library and Google Books hits (negative ids) are not Hardcover records.
+        // Only Hardcover is asked: Open Library and Google Books hits are not its records.
         let match = results.first { candidate in
             candidate.id > 0 && BookAutoMatch.sameTitle(wanted, plainTitle(candidate.title)) &&
                 FolioAuthorNames.split(candidate.authors).contains { BookAutoMatch.sameAuthor(firstAuthor, $0) }
