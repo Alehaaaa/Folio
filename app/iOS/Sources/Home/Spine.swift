@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 import os
 
 /// One spine, colored from the book's cover. Its width follows the page
-/// count, its height and binding vary from book to book, and a ribbon and
+/// count, its height and binding vary from book to book (volumes of one
+/// saga share them, so they stand as a set), and a ribbon and
 /// the last progress mark a book being read.
 struct FolioMobileSpine: View {
     let item: FolioNookItem

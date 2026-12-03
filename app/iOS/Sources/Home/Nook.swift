@@ -39,8 +39,14 @@ struct FolioNookItem: Identifiable {
     /// Put on the shelf by hand (dragged in from a Home row), not because
     /// it's being read.
     var pinned = false
+    /// The saga the book belongs to, normalized, so its volumes stand as a set.
+    var seriesKey: String?
 
     var keys: [String] { [id] + aliases }
+
+    /// What a spine's look and height are drawn from: the saga when there
+    /// is one, so its volumes match, else the book itself.
+    var styleKey: String { seriesKey.map { "series-" + $0 } ?? id }
 
     /// Identifies the cover image the spine colors are taken from.
     var coverKey: String? {
@@ -143,7 +149,8 @@ enum FolioNookShelf {
                 progress: book.progress,
                 lastActivity: book.lastOpenedAt,
                 addedAt: book.addedAt,
-                hardcoverBookID: book.hardcoverBookID
+                hardcoverBookID: book.hardcoverBookID,
+                seriesKey: Self.seriesKey(book.series, hardcoverID: book.hardcoverBookID)
             )
             if let pages = book.pages, book.progress > 0 {
                 item.pagesRead = Int((min(1, book.progress) * Double(pages)).rounded())
@@ -184,6 +191,7 @@ enum FolioNookShelf {
                     if items[i].pages == nil { items[i].pages = synced.total }
                 }
                 if items[i].lastActivity == nil { items[i].lastActivity = started }
+                if items[i].seriesKey == nil { items[i].seriesKey = Self.seriesKey(nil, hardcoverID: hcID) }
                 continue
             }
 
@@ -207,7 +215,8 @@ enum FolioNookShelf {
                 lastActivity: started,
                 addedAt: date(entry.hardcover?.dateAdded) ?? started ?? .distantPast,
                 hardcoverBookID: hcID,
-                entry: entry
+                entry: entry,
+                seriesKey: Self.seriesKey(nil, hardcoverID: hcID)
             )
             if let hcID { byHardcover[hcID] = items.count }
             byKey[match] = items.count
@@ -258,8 +267,20 @@ enum FolioNookShelf {
             pages: shown.pages,
             source: .remote(book),
             remoteCover: (book.id > 0 ? FolioBookOverrides.shared.override(for: book.id)?.coverURL : nil) ?? shown.imageURL,
-            hardcoverBookID: book.id > 0 ? book.id : nil
+            hardcoverBookID: book.id > 0 ? book.id : nil,
+            seriesKey: seriesKey(nil, hardcoverID: book.id)
         )
+    }
+
+    /// The saga a book belongs to: the library's series, else the one its
+    /// Hardcover page showed last.
+    static func seriesKey(_ series: String?, hardcoverID: Int?) -> String? {
+        let name = series?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let known = (name?.isEmpty == false ? name : nil)
+            ?? hardcoverID.flatMap { $0 > 0 ? FolioBookPageCache.load($0)?.page.series.first?.name : nil }
+        guard let known else { return nil }
+        let key = HardcoverClient.seriesKey(known)
+        return key.isEmpty ? nil : key
     }
 }
 
@@ -686,7 +707,7 @@ final class FolioSpinePalettes {
     }
 
     func palette(for item: FolioNookItem) -> FolioSpinePalette {
-        item.coverKey.flatMap { palettes[$0] } ?? .fallback(for: item.id)
+        item.coverKey.flatMap { palettes[$0] } ?? .fallback(for: item.styleKey)
     }
 
     /// The left edge of each cover, where it wraps onto the spine, kept small
@@ -922,9 +943,10 @@ enum FolioSpineMetrics {
 
     /// Height as a share of the shelf: most books vary a little, big books and
     /// PDFs stand taller, comics are tall and thin.
+    /// Volumes of one saga share a height, whatever their length.
     static func heightFactor(for item: FolioNookItem) -> CGFloat {
-        var factor = 0.75 + CGFloat(hash(item.id + "h") % 17) / 100
-        if let pages = item.pages {
+        var factor = 0.75 + CGFloat(hash(item.styleKey + "h") % 17) / 100
+        if item.seriesKey == nil, let pages = item.pages {
             if pages > 600 { factor += 0.05 } else if pages < 180 { factor -= 0.04 }
         }
         switch item.format {
@@ -936,9 +958,10 @@ enum FolioSpineMetrics {
     }
 
     static func binding(for item: FolioNookItem) -> FolioSpineBinding {
-        let h = hash(item.id + "b")
+        let h = hash(item.styleKey + "b")
         if item.format == .comic || item.format == .pdf { return .paperback }
-        if let pages = item.pages {
+        // Volumes of one saga are bound alike, whatever their length.
+        if item.seriesKey == nil, let pages = item.pages {
             if pages >= 550 { return h % 3 == 0 ? .cloth : .leather }
             if pages < 220 { return h % 2 == 0 ? .paperback : .jacket }
         }
