@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.156",
+          "buildVersion": "157",
+          "date": "2026-12-03",
+          "localizedDescription": "Nook: spine width strictly proportional to page count (1.0.156)",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.156-157/Folio-1.0.156-157.ipa",
+          "size": 7220451,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.154",
           "buildVersion": "155",
           "date": "2026-12-02",
