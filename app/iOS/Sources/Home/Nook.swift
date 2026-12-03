@@ -142,6 +142,7 @@ enum FolioNookShelf {
                 id: book.hardcoverBookID.map { "hc-\($0)" } ?? local,
                 aliases: [local, "key-\(match)"],
                 title: book.title, author: book.author,
+                // The count the details page shows: the downloaded file's own first.
                 pages: book.pages, format: book.format,
                 source: .library(book.id),
                 localCover: library.coverURL(book),
@@ -921,25 +922,24 @@ enum FolioSpineMetrics {
         return hash
     }
 
-    /// Thicker books get wider spines, on a gentle curve so a 1,000 page book
-    /// isn't ten times a novella.
+    /// Width is proportional to the page count, with no cap short of a
+    /// shelf's width, so a 1,000 page book always stands wider than a 600 one.
     static func width(for item: FolioNookItem) -> CGFloat {
-        let jitter = CGFloat(hash(item.id + "w") % 5) - 2
         guard let pages = item.pages, pages > 0 else {
-            if item.format == .comic { return 12 + jitter }
+            if item.format == .comic { return 12 }
             // Page counts arrive a moment after Home opens. Until then a book
             // keeps the width it had last time, so the shelves don't reflow.
-            if let known = FolioSpineWidths.known(item.id) { return min(62, known) }
+            if let known = FolioSpineWidths.known(item.id) { return known }
             // Unknown length: anything from a slim novella to a doorstop.
             return 14 + CGFloat(hash(item.id) % 40)
         }
-        // Straight proportion to the page count, so a 600 page book is
-        // about two and a half times as thick as a 250 page one,
-        // and a novella is a sliver beside a doorstop.
-        let width = min(62, max(10, 6 + CGFloat(pages) * 0.075 + jitter))
+        let width = min(maxWidth, max(8, 4 + CGFloat(pages) * 0.075))
         FolioSpineWidths.remember(item.id, width)
         return width
     }
+
+    /// About 2,000 pages: past that a spine would crowd out a phone's shelf.
+    static let maxWidth: CGFloat = 154
 
     /// Height as a share of the shelf: most books vary a little, big books and
     /// PDFs stand taller, comics are tall and thin.
