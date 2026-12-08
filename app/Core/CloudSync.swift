@@ -108,6 +108,9 @@ final class FolioCloudSync {
         state.offers = nil
         state.davUploads = nil
         state.sentPictures = nil
+        state.davSeen = nil
+        // Books asked for through the other store are asked for again here.
+        state.skipsVersion = nil
         saveState()
         lastPushed = nil
         peers = []
@@ -284,6 +287,7 @@ final class FolioCloudSync {
             await refreshFileIDs(store)
             let local = CloudSyncMerge.stamp(store.books.map { ($0.id, Self.record($0, store)) }, state: &state, now: Date())
             let peerDocs = channel.devices.filter { $0.key != state.deviceID }.map(\.value)
+            trimSkips(store)
             let changes = CloudSyncMerge.incoming(local: local, peers: peerDocs, skipping: openBooks)
             var applied = 0
             for (id, change) in changes {
@@ -362,6 +366,7 @@ final class FolioCloudSync {
             let coversSent = await uploadPickedCovers(store: store, code: code)
             if let dav {
                 await uploadLibrary(dav, peers: peerDocs, store: store)
+                await syncFolder(dav, peers: peerDocs, store: store)
             } else {
                 await offerWantedFiles(peerDocs, store: store, code: code)
             }
@@ -449,11 +454,13 @@ final class FolioCloudSync {
         guard fetchBooks else { return 0 }
         let localKeys = Set(store.books.flatMap(Self.keys))
         var skip = state.skipKeys ?? []
+        // Books another device removed aren't fetched from one that still lists them.
+        let removedElsewhere = Set(peers.flatMap { ($0.removed ?? [:]).keys })
         var wants = state.wants ?? []
         var since = state.wantSince ?? [:]
         let now = Date()
         var count = 0
-        for r in CloudSyncMerge.missing(localKeys: localKeys, peers: peers, skipping: skip) {
+        for r in CloudSyncMerge.missing(localKeys: localKeys, peers: peers, skipping: skip.union(removedElsewhere)) {
             skip.formUnion(r.keys)
             guard let name = r.keys.first(where: { $0.hasPrefix("t:") }) else { continue }
             wants.insert(name)
@@ -463,13 +470,29 @@ final class FolioCloudSync {
         // Wants met some other way, or for books no device has any more.
         let offered = Set(peers.flatMap(\.books).flatMap(\.keys))
         let replacing = Set((state.replacing ?? [:]).keys)
-        wants = wants.filter { replacing.contains($0) || (!localKeys.contains($0) && offered.contains($0)) }
+        // With no other device in the document (a bad read, a fresh server)
+        // the asks stay: dropping them would lose those books for good.
+        wants = wants.filter { replacing.contains($0) || (!localKeys.contains($0) && (peers.isEmpty || offered.contains($0))) }
         since = since.filter { wants.contains($0.key) }
         state.skipKeys = skip
         state.wants = wants
         state.wantSince = since
         if count > 0 { FolioLog.log("Folio Sync: asking other devices for \(count) book(s)", "sync") }
         return count + fallBackToSources(peers)
+    }
+
+    /// Skipped keys keep only books removed here and books still asked for,
+    /// so books that were asked for once and then dropped (a round that saw
+    /// no other device, a switch of store) are asked for again.
+    private func trimSkips(_ store: LibraryStore) {
+        guard state.skipsVersion != 1 else { return }
+        let local = Set(store.books.flatMap(Self.keys))
+        let keep = Set((state.tombstones ?? [:]).keys).union(state.wants ?? []).union(local)
+        let before = state.skipKeys?.count ?? 0
+        state.skipKeys = (state.skipKeys ?? []).intersection(keep)
+        state.skipsVersion = 1
+        let freed = before - (state.skipKeys?.count ?? 0)
+        if freed > 0 { FolioLog.log("Folio Sync: will ask other devices again for books it gave up on (\(freed) keys)", "sync") }
     }
 
     /// EPUBs no device can send (too large, or the file is gone), or that
@@ -892,6 +915,86 @@ final class FolioCloudSync {
         }
         state.offers = offers
         state.davUploads = uploads
+    }
+
+    /// WebDAV, the other way: book files dropped into the Folio folder (or
+    /// its Books) by hand join the library and then sync like any other, and
+    /// a book file of this device's that went missing on the server goes up again.
+    private func syncFolder(_ dav: FolioWebDAV, peers: [CloudSyncDeviceDoc], store: LibraryStore) async {
+        var listed: [FolioWebDAV.Entry] = []
+        var booksListed = false
+        do {
+            if let books = try await dav.list("Books") { listed += books; booksListed = true }
+            if let top = try await dav.list("") { listed += top }
+        } catch {
+            FolioLog.log("Folio Sync: couldn't list the WebDAV folder: \(error.localizedDescription)", "sync")
+            return
+        }
+        var offers = state.offers ?? [:]
+        var uploads = state.davUploads ?? [:]
+        let present = Set(listed.map(\.path))
+
+        // This device's files gone from the server (deleted there by hand) go up again.
+        if booksListed {
+            let settled = Date().addingTimeInterval(-300)
+            for (name, offer) in offers {
+                guard let path = offer.path, !present.contains(path), offer.offeredAt < settled else { continue }
+                offers[name] = nil
+                uploads[name] = nil
+                FolioLog.log("Folio Sync: \(offer.fileName) was gone from the WebDAV server, putting it back", "sync")
+            }
+        }
+
+        // Files no device put there.
+        let known = Set(peers.flatMap { ($0.files ?? [:]).values.compactMap(\.path) })
+            .union(offers.values.compactMap(\.path))
+        var seen = (state.davSeen ?? [:]).filter { present.contains($0.key) }
+        var taken = 0
+        for entry in listed.sorted(by: { $0.path < $1.path }) where taken < 6 {
+            let fileName = (entry.path as NSString).lastPathComponent
+            guard !known.contains(entry.path), seen[entry.path] != entry.size, entry.size > 0,
+                  entry.size <= 200 * 1024 * 1024, !fileName.hasPrefix("."),
+                  BookFormat.from(url: URL(fileURLWithPath: fileName)) != nil else { continue }
+            taken += 1
+            do {
+                guard let data = try await dav.get(entry.path) else { continue }
+                seen[entry.path] = entry.size
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let file = folder.appendingPathComponent(fileName)
+                try data.write(to: file)
+                let before = Set(store.books.flatMap(Self.keys))
+                let id = try await store.importBook(file)
+                guard let book = store.book(id) else { continue }
+                let key = BookMatch.key(author: book.author, title: book.title)
+                if !key.isEmpty, before.contains("t:\(key)") {
+                    // Already in the library: the file stays on the server, untouched.
+                    store.remove(id, temporary: true)
+                    continue
+                }
+                giveSyncKeys(store)
+                // The file on the server becomes this book's copy there, so
+                // it isn't uploaded twice, and removing the book removes it.
+                let localFile = store.fileURL(book)
+                if let name = store.book(id).flatMap(Self.syncName),
+                   let stored = try? Data(contentsOf: localFile, options: .mappedIfSafe),
+                   CloudSyncBox.sha(stored) == CloudSyncBox.sha(data),
+                   let attrs = try? FileManager.default.attributesOfItem(atPath: localFile.path) {
+                    let changed = Int((attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
+                    offers[name] = CloudSyncFile(chunks: 1, size: data.count, sha: CloudSyncBox.sha(data), fileName: localFile.lastPathComponent,
+                                                 offeredAt: CloudSyncMerge.wire(Date()), path: entry.path)
+                    uploads[name] = "\(localFile.lastPathComponent)|\(stored.count)|\(changed)"
+                }
+                FolioLog.log("Folio Sync: added \(book.title) from the WebDAV folder", "sync")
+            } catch {
+                FolioLog.log("Folio Sync: couldn't add \(fileName) from the WebDAV folder: \(error.localizedDescription)", "sync")
+            }
+        }
+        state.davSeen = seen.isEmpty ? nil : seen
+        state.offers = offers
+        state.davUploads = uploads
+        if taken > 0 { await refreshFileIDs(store) }
     }
 
     // MARK: Pictures picked from Files

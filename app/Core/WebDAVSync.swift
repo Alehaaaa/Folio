@@ -52,6 +52,7 @@ struct FolioWebDAV: Sendable {
             case 401, 403: "The WebDAV server refused the user name or password"
             case 404: "The WebDAV folder wasn't found"
             case 507: "The WebDAV server is full"
+            case -1: "The WebDAV server sent back an unreadable library, retrying"
             default: "WebDAV unavailable (\(status))"
             }
         }
@@ -137,14 +138,68 @@ struct FolioWebDAV: Sendable {
         guard (200..<300).contains(status) else { throw Failure(status: status) }
         let etag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
         guard !body.isEmpty else { return CloudSyncChannel() }
-        let data = body
         do {
-            let channel = try JSONDecoder.folioSync.decode(CloudSyncChannel.self, from: data)
+            let channel = try JSONDecoder.folioSync.decode(CloudSyncChannel.self, from: body)
             Self.cache.set(address, etag.map { (etag: $0, channel: channel) })
+            Self.unreadable.set(address, 0)
             return channel
         } catch {
-            FolioLog.log("Folio Sync: the WebDAV document was unreadable, rewriting it", "sync")
+            // Some servers (pCloud) now and then answer 200 with an error page
+            // or a cut-off body. Rewriting the document then would wipe every
+            // other device's entry, so this round fails and the next one reads
+            // again. Only a document unreadable many times in a row is replaced.
+            let misses = (Self.unreadable.get(address) ?? 0) + 1
+            Self.unreadable.set(address, misses)
+            guard misses >= 6 else {
+                FolioLog.log("Folio Sync: the WebDAV document came back unreadable (\(body.count) bytes), trying again", "sync")
+                throw Failure(status: -1)
+            }
+            Self.unreadable.set(address, 0)
+            FolioLog.log("Folio Sync: the WebDAV document stayed unreadable, rewriting it", "sync")
             return CloudSyncChannel()
+        }
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var counts: [URL: Int] = [:]
+        func get(_ url: URL) -> Int? { lock.withLock { counts[url] } }
+        func set(_ url: URL, _ value: Int) { lock.withLock { counts[url] = value } }
+    }
+    private static let unreadable = Counter()
+
+    /// A file in a folder of the Folio folder on the server.
+    struct Entry: Sendable, Equatable {
+        /// Its place under the Folio folder, like "Books/x.epub".
+        var path: String
+        var size: Int
+        var modified: Date?
+    }
+
+    /// The files (not folders) right inside a folder of the Folio folder, or
+    /// nil when the folder isn't there.
+    func list(_ folder: String) async throws -> [Entry]? {
+        let address = folder.isEmpty ? url("").appendingPathComponent("", isDirectory: true)
+            : url(folder).appendingPathComponent("", isDirectory: true)
+        let query = """
+        <?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop>\
+        <d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>
+        """
+        var r = request("PROPFIND", address, body: Data(query.utf8), type: "application/xml; charset=utf-8")
+        r.setValue("1", forHTTPHeaderField: "Depth")
+        let (data, status) = try await send(r)
+        if status == 404 { return nil }
+        guard (200..<300).contains(status) else { throw Failure(status: status) }
+        let root = url("").path.hasSuffix("/") ? url("").path : url("").path + "/"
+        let here = address.path.hasSuffix("/") ? address.path : address.path + "/"
+        return FolioWebDAVListing.parse(data).compactMap { item -> Entry? in
+            guard !item.folder else { return nil }
+            // hrefs are absolute paths (or whole URLs), percent-encoded.
+            let raw = URL(string: item.href)?.path ?? item.href.removingPercentEncoding ?? item.href
+            guard raw.hasPrefix(here), raw.count > here.count else { return nil }
+            let path = String(raw.dropFirst(root.count))
+            guard !path.isEmpty, !path.hasSuffix("/") else { return nil }
+            return Entry(path: path, size: item.size, modified: item.modified)
         }
     }
 
@@ -152,6 +207,56 @@ struct FolioWebDAV: Sendable {
         let encoder = JSONEncoder.folioSync
         encoder.outputFormatting = [.sortedKeys]
         try await put(Self.document, try encoder.encode(channel), type: "application/json")
+    }
+}
+
+/// Reads a PROPFIND answer (a DAV multistatus document).
+enum FolioWebDAVListing {
+    struct Item { var href = ""; var folder = false; var size = 0; var modified: Date? }
+
+    static func parse(_ data: Data) -> [Item] {
+        let reader = Reader()
+        let parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true
+        parser.delegate = reader
+        parser.parse()
+        return reader.items
+    }
+
+    private final class Reader: NSObject, XMLParserDelegate {
+        var items: [Item] = []
+        private var current: Item?
+        private var text = ""
+        private static let dates: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = TimeZone(identifier: "GMT")
+            f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+            return f
+        }()
+
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
+                    qualifiedName: String?, attributes: [String: String] = [:]) {
+            let local = name.split(separator: ":").last.map(String.init) ?? name
+            if local == "response" { current = Item() }
+            if local == "collection" { current?.folder = true }
+            text = ""
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
+
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            let local = name.split(separator: ":").last.map(String.init) ?? name
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch local {
+            case "href": if current?.href.isEmpty == true { current?.href = value }
+            case "getcontentlength": current?.size = Int(value) ?? 0
+            case "getlastmodified": current?.modified = Self.dates.date(from: value)
+            case "response": if let c = current { items.append(c) }; current = nil
+            default: break
+            }
+            text = ""
+        }
     }
 }
 

@@ -266,6 +266,13 @@ struct CloudSyncState: Codable {
     var fileShas: [String: String]? = nil
     /// Books whose file here is being replaced by the copy that wins, by sync name.
     var replacing: [String: CloudSyncFileID]? = nil
+    /// WebDAV: files found in the Folio folder that weren't put there by a
+    /// device (dropped in by hand), by path, with their size, once taken in.
+    var davSeen: [String: Int]? = nil
+    /// 1 once skipKeys were trimmed to removals and pending asks (1.0.159):
+    /// before, a book asked for in a round that saw no other device was
+    /// never asked for again.
+    var skipsVersion: Int? = nil
 }
 
 // MARK: - Merging (pure, so checks can run it without the app)

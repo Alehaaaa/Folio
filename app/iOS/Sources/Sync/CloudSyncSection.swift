@@ -258,7 +258,7 @@ struct FolioWebDAVSetup: View {
             } header: {
                 Text("Address")
             } footer: {
-                Text("Folio keeps everything in a Folio folder there. For Nextcloud, use an app password.")
+                Text("Folio keeps everything in a Folio folder there, and book files you drop into it join your library. For Nextcloud, use an app password. For pCloud, use webdav.pcloud.com (ewebdav.pcloud.com for EU accounts).")
                     .fixedSize(horizontal: false, vertical: true)
             }
             Section("Sign In") {
