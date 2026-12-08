@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.158",
+          "buildVersion": "159",
+          "date": "2026-12-08",
+          "localizedDescription": "Release saga and Lectulandia fixes as 1.0.158 (159)",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.158-159/Folio-1.0.158-159.ipa",
+          "size": 7235491,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.156",
           "buildVersion": "157",
           "date": "2026-12-03",
