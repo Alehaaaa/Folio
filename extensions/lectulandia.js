@@ -4,7 +4,7 @@ var source = {
   id: "lectulandia",
   name: "Lectulandia",
   description: "Spanish-language books listed by Lectulandia, with its published EPUB and PDF links.",
-  version: "1.1.0",
+  version: "1.2.0",
   languages: ["es"],
   allowedHosts: [
     "https://ww3.lectulandia.com",
@@ -90,12 +90,28 @@ var source = {
     return value.replace(/[^a-z0-9]+/g, " ").trim();
   },
 
+  // Catalogue and edition titles often differ only by a leading article
+  // ("Portador de luz" / "El portador de luz").
+  core: function (text) {
+    return this.normalize(text).replace(/^(?:el|la|los|las|lo|un|una|unos|unas|the|a|an) /, "");
+  },
+
+  // The catalogue's author archive, /autor/<slug>/. Its search matches titles
+  // and descriptions only, so an author's books with a differently worded
+  // title are found here.
+  authorPath: function (author, pageIndex) {
+    var first = String(author || "").split(/,|;|&| y | and /i)[0];
+    var slug = this.normalize(first).replace(/ /g, "-");
+    if (!slug || slug.indexOf("-") < 0) return null;
+    return "/autor/" + slug + "/" + (pageIndex > 0 ? "page/" + (pageIndex + 1) + "/" : "");
+  },
+
   validPage: function (html, path) {
     if (!/<html\b/i.test(html) || /checking your browser|just a moment/i.test(html)) return false;
     if (/^\/book\//.test(path))
       return /<div\b[^>]*\bid\s*=\s*["']book["']/i.test(html) &&
         /<div\b[^>]*\bid\s*=\s*["']title["']/i.test(html);
-    if (/^\/search\//.test(path) || path === "/" || /^\/page\//.test(path))
+    if (/^\/search\//.test(path) || /^\/autor\//.test(path) || path === "/" || /^\/page\//.test(path))
       return /\bbooks-grid\b/i.test(html) || /<article\b[^>]*\bcard\b/i.test(html) ||
         /la busqueda no dio resultados/i.test(html);
     return true;
@@ -236,12 +252,12 @@ var source = {
         hasNext: new RegExp("/page/" + (pageIndex + 2) + "/").test(html)
       };
     };
-    var wantedTitle = this.normalize(expectedTitle);
+    var wantedTitle = this.core(expectedTitle);
     var wantedAuthor = this.normalize(expectedAuthor);
     var matching = function (cards) {
       if (!wantedTitle) return cards;
       return cards.filter(function (card) {
-        var name = self.normalize(card.title);
+        var name = self.core(card.title);
         var author = self.normalize(card.authors.join(" "));
         var wantedParts = wantedAuthor.split(" ").filter(function (part) { return part.length > 2; });
         var partsFound = wantedParts.filter(function (part) {
@@ -267,7 +283,7 @@ var source = {
         }
       }
     };
-    var exact = function (card) { return wantedTitle && self.normalize(card.title) === wantedTitle; };
+    var exact = function (card) { return wantedTitle && self.core(card.title) === wantedTitle; };
     // Automatic searches include the author's surname in the free-text query.
     // The site often returns many annotated editions before the exact book.
     // Recheck the title alone, then at most two more advertised result pages.
@@ -283,6 +299,22 @@ var source = {
           append(titlePage);
         } catch (error) {
           this.log("Cannot search Lectulandia title page " + (next + 1) + ": " + error);
+          break;
+        }
+      }
+    }
+    // Last, the author's own archive: their whole list, matched by title.
+    if (wantedTitle && pages === 0 && !cards.some(exact)) {
+      for (var a = 0; a < 3; a++) {
+        var archive = this.authorPath(expectedAuthor, a);
+        if (!archive) break;
+        try {
+          this.status("Checking the author's books on Lectulandia…");
+          var html = this.fetchPage(this.host + archive);
+          append({cards: this.cards(html)});
+          if (cards.some(exact) || !new RegExp("/page/" + (a + 2) + "/").test(html)) break;
+        } catch (error) {
+          this.log("Cannot read the author's list " + archive + ": " + error);
           break;
         }
       }

@@ -5,9 +5,14 @@ import Observation
 /// match the list the reader sees.
 @MainActor
 enum FolioSeriesCache {
+    /// Raised when the way lists are built changes, so lists saved before are fetched again.
+    /// 2: merged Open Library works followed, volumes without one found by title (1.0.157).
+    static let format = 2
+
     struct Entry: Codable {
         var books: [HCSeriesBook]
         var saved: Date
+        var format: Int?
         /// Numbered main entries, the count shown everywhere for this series.
         var mainCount: Int { books.filter { FolioSeriesCache.isMain($0.position) }.count }
     }
@@ -35,7 +40,7 @@ enum FolioSeriesCache {
         if let hit = memory[id] { return hit }
         if missing.contains(id) { return nil }
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("\(id).json")),
-              let entry = try? JSONDecoder().decode(Entry.self, from: data) else {
+              let entry = try? JSONDecoder().decode(Entry.self, from: data), entry.format == format else {
             missing.insert(id)
             return nil
         }
@@ -44,7 +49,7 @@ enum FolioSeriesCache {
     }
 
     static func save(_ books: [HCSeriesBook], for id: Int) {
-        let entry = Entry(books: books, saved: Date())
+        let entry = Entry(books: books, saved: Date(), format: format)
         memory[id] = entry
         missing.remove(id)
         if let data = try? JSONEncoder().encode(entry) {

@@ -128,6 +128,24 @@ assert.equal(run.source.search('don quijote', 0, 'es', 'Don Quijote de la Mancha
 assert.equal(run.source.search('don quijote', 0, 'es', 'Don Quijote de la Mancha', 'Miguel de Cervantes Saavedra').length, 1,
   'An abbreviated author attribution is acceptable');
 
+// The site's search ignores authors and wording differs ("Portador de luz"):
+// the author's archive finds the book, and a leading article does not matter.
+run = runtime({ fetchText: url => {
+  if (url.includes('/book/')) return details('Portador de luz', 'Pierce Brown');
+  if (url.includes('/autor/pierce-brown/'))
+    return list(card('Edad oscura', 'Pierce Brown', 'edad-oscura'), card('Portador de luz', 'Pierce Brown', 'portador-de-luz'));
+  return list(card('El prisma negro', 'Brent Weeks', 'prisma'));
+} });
+matching = run.source.search('El portador de luz brown', 0, 'es', 'El portador de luz', 'Pierce Brown');
+assert.equal(matching.length, 1, "The author's archive finds a title the search page misses");
+assert.equal(matching[0].id, '/book/portador-de-luz/');
+assert.ok(run.requested.includes(main + '/autor/pierce-brown/'));
+assert.ok(!run.requested.includes(main + '/book/edad-oscura/'), 'Other books by the author are not opened');
+
+run = runtime({ fetchText: url => url.includes('/book/') ? details() : list(card()) });
+run.source.search('Don Quijote de la Mancha', 0, 'es', 'Don Quijote de la Mancha', 'Miguel de Cervantes');
+assert.ok(!run.requested.some(url => url.includes('/autor/')), 'No archive request once the exact title is found');
+
 run = runtime();
 const secondPage = run.source.search('quijote', 1, 'es');
 assert.equal(secondPage.length, 1);

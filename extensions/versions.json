@@ -15,9 +15,9 @@
     },
     {
       "id": "lectulandia",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/lectulandia.js",
-      "sha256": "5bdffe2750e8055f08c3bc42cfad45edb899150bb471e49745b4b6e7fd1294eb"
+      "sha256": "9f1776e6206c759077ca2f8bb9a1250bb83210fb05b8d546fc5f13ad11d5e619"
     },
     {
       "id": "libgen",

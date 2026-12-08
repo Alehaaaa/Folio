@@ -134,7 +134,8 @@ enum FolioOpenLibrary {
 
     private static let fields = [
         "key", "title", "author_name", "author_key", "cover_i", "first_publish_year", "number_of_pages_median",
-        "ratings_average", "ratings_count", "subject", "editions", "editions.title", "editions.cover_i"
+        "ratings_average", "ratings_count", "subject", "editions", "editions.title", "editions.cover_i",
+        "editions.language"
     ].joined(separator: ",")
 
     /// Open Library's work number for a negative Folio id, and back.
@@ -155,7 +156,14 @@ enum FolioOpenLibrary {
     /// A search result as a book, titled as its edition in the reader's language.
     static func book(_ d: JSON) -> HCBook? {
         guard let key = d["key"].string, let id = id(workKey: key), let title = d["title"].string else { return nil }
-        let edition = d["editions"]["docs"].array.first
+        // Open Library's `lang` only ranks editions: with none in the reader's language it
+        // still returns another one ("Red Rising - Livre 1" for a Spanish reader). Only an
+        // edition that is in the reader's language may rename the work or change its cover.
+        let reading = BookLanguage.reading
+        let edition = d["editions"]["docs"].array.first.flatMap { edition -> JSON? in
+            let languages = edition["language"].array.compactMap(\.string).compactMap { BookLanguage.code($0) }
+            return languages.contains(reading) ? edition : nil
+        }
         let editionTitle = edition?["title"].string.flatMap { $0.isEmpty ? nil : $0 }
         let names = d["author_name"].array.compactMap(\.string)
         let shownTitle = editionTitle ?? title
@@ -234,7 +242,43 @@ enum FolioOpenLibrary {
         guard !keys.isEmpty else { return [:] }
         let bare = keys.map { $0.hasPrefix("/works/") ? $0 : "/works/" + $0 }
         let docs = try await search("key:(\(bare.joined(separator: " OR ")))", limit: bare.count, fresh: 3 * day)
-        return Dictionary(books(docs).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var found = Dictionary(books(docs).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // Open Library merges duplicate works and leaves a redirect at the old key, which
+        // search no longer knows. Wikidata, Hardcover and saved lists keep the old key
+        // ("Light Bringer" is OL31211701W on Wikidata, now OL26353967W), so follow it.
+        let returned = Set(docs.compactMap { $0["key"].string })
+        let missing = Array(bare.filter { !returned.contains($0) }.prefix(20))
+        guard !missing.isEmpty else { return found }
+        var moved: [String: String] = [:]
+        await withTaskGroup(of: (String, String?).self) { group in
+            for key in missing { group.addTask { (key, await FolioOpenLibrary.redirect(of: key)) } }
+            for await (old, new) in group { if let new { moved[old] = new } }
+        }
+        let targets = Array(Set(moved.values))
+        if !targets.isEmpty,
+           let more = try? await search("key:(\(targets.joined(separator: " OR ")))", limit: targets.count, fresh: 3 * day) {
+            for book in books(more) where found[book.id] == nil { found[book.id] = book }
+        }
+        // Callers look books up by the key they asked for.
+        for (old, new) in moved {
+            if let oldID = id(workKey: old), let newID = id(workKey: new), let book = found[newID] { found[oldID] = book }
+        }
+        return found
+    }
+
+    /// Where a merged work went: Open Library keeps a redirect record at the old key.
+    static func redirect(of key: String) async -> String? {
+        var current = key.hasPrefix("/works/") ? key : "/works/" + key
+        let start = current
+        for _ in 0..<3 {
+            guard current.dropFirst(7).allSatisfy({ $0.isLetter || $0.isNumber }),
+                  let url = URL(string: "https://openlibrary.org\(current).json"),
+                  let work = try? await FolioOpenData.shared.json(url, fresh: 30 * day),
+                  work["type"]["key"].string == "/type/redirect",
+                  let next = work["location"].string, next.hasPrefix("/works/") else { break }
+            current = next
+        }
+        return current == start ? nil : current
     }
 
     /// Open Library's subject names for the Discover genres.
@@ -485,14 +529,46 @@ enum FolioWikidataSeries {
           SERVICE wikibase:label { bd:serviceParam wikibase:language "\(label())". }
         }
         """, fresh: 7 * FolioOpenLibrary.day)
+        return memberships(rows)
+    }
+
+    /// The series a book belongs to, found by its titles and author's name when Wikidata
+    /// links no current Open Library work to it (Open Library merged the work it named).
+    static func series(titles: [String], author: String) async throws -> [Membership] {
+        func clean(_ text: String) -> String {
+            text.replacingOccurrences(of: "\"", with: " ").replacingOccurrences(of: "\\", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let name = clean(author.split(separator: ",").first.map(String.init) ?? author)
+        var wanted: [String] = []
+        for title in titles.map({ clean($0).lowercased() }) where !title.isEmpty && !wanted.contains(title) { wanted.append(title) }
+        guard !name.isEmpty, !wanted.isEmpty else { return [] }
+        let list = wanted.prefix(8).map { "\"\($0)\"" }.joined(separator: ", ")
+        let rows = try await sparql("""
+        SELECT ?series ?seriesLabel ?ord WHERE {
+          ?author rdfs:label "\(name)"@en .
+          ?book wdt:P50 ?author ; rdfs:label ?title ; p:P179 ?st . ?st ps:P179 ?series .
+          FILTER(LCASE(STR(?title)) IN (\(list)))
+          OPTIONAL { ?st pq:P1545 ?ord }
+          SERVICE wikibase:label { bd:serviceParam wikibase:language "\(label())". }
+        }
+        """, fresh: 7 * FolioOpenLibrary.day)
+        return memberships(rows)
+    }
+
+    private static func memberships(_ rows: [JSON]) -> [Membership] {
         var out: [Membership] = []
         for r in rows {
             guard let uri = r["series"]["value"].string, let id = id(uri),
                   let name = r["seriesLabel"]["value"].string, !out.contains(where: { $0.id == id }) else { continue }
             out.append(Membership(id: id, name: name, position: r["ord"]["value"].string.flatMap(Double.init)))
         }
-        // A numbered place ("Mistborn #2") says more than a universe ("Cosmere").
-        return out.sorted { ($0.position != nil ? 0 : 1) < ($1.position != nil ? 0 : 1) }
+        // A numbered place ("Mistborn #2") says more than a universe ("Cosmere"). Among
+        // numbered ones the longest-standing Wikidata item comes first: the whole saga
+        // ("Red Rising Saga", Q79053462) rather than a later-added part ("Red Rising Trilogy").
+        return out.sorted {
+            ($0.position != nil ? 0 : 1, -$0.id) < ($1.position != nil ? 0 : 1, -$1.id)
+        }
     }
 
     /// An author's series, the one with the most of their books first.
@@ -517,8 +593,8 @@ enum FolioWikidataSeries {
     static func series(of book: HCBook) async -> [Membership] {
         var key = FolioOpenLibrary.workKey(book.id)
         if key == nil { key = await FolioOpenLibrary.work(title: book.title, author: book.authors).flatMap { FolioOpenLibrary.workKey($0.id) } }
-        guard let key else { return [] }
-        return (try? await series(ofWork: key)) ?? []
+        if let key, let found = try? await series(ofWork: key), !found.isEmpty { return found }
+        return (try? await series(titles: [book.title] + book.alternateTitles, author: book.authors)) ?? []
     }
 
     /// Every book in a series, in reading order, with Open Library's covers and ratings.
@@ -550,10 +626,30 @@ enum FolioWikidataSeries {
         let found = try await FolioOpenLibrary.lookup(Array(Set(list.compactMap(\.key))))
         var out: [HCSeriesBook] = []
         var seen = Set<Int>()
+        var missed: [Row] = []
         for row in list {
-            guard let key = row.key, let id = FolioOpenLibrary.id(workKey: key), let book = found[id],
-                  seen.insert(id).inserted else { continue }
+            guard let key = row.key, let id = FolioOpenLibrary.id(workKey: key), var book = found[id] else {
+                missed.append(row)
+                continue
+            }
+            guard seen.insert(book.id).inserted else { continue }
+            // Wikidata dates the first edition; Open Library's first_publish_year is often a
+            // stray early record ("Dark Age" as 2015).
+            if let year = row.year { book.year = year }
             out.append(HCSeriesBook(position: row.position, book: book))
+        }
+        // A volume Wikidata links to no Open Library work (or to one Open Library no longer
+        // serves) is found by its title, so a numbered place is never silently dropped.
+        // Places another entry already fills are skipped: those rows are usually omnibus
+        // sub-series ("Red Rising Trilogy" as #1).
+        let author = out.first?.book.authors ?? ""
+        for row in missed where !row.title.isEmpty && !isBareID(row.title) && !author.isEmpty {
+            guard let position = row.position, !out.contains(where: { $0.position == position }),
+                  var book = await FolioOpenLibrary.work(title: row.title, author: author),
+                  BookAutoMatch.sameTitle(book.title, row.title) || book.alternateTitles.contains(where: { BookAutoMatch.sameTitle($0, row.title) }),
+                  seen.insert(book.id).inserted else { continue }
+            if let year = row.year { book.year = year }
+            out.append(HCSeriesBook(position: position, book: book))
         }
         return out.sorted { ($0.position ?? .infinity, $0.book.year ?? .max) < ($1.position ?? .infinity, $1.book.year ?? .max) }
     }
