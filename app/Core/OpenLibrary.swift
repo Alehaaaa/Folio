@@ -594,7 +594,7 @@ enum FolioWikidataSeries {
         var key = FolioOpenLibrary.workKey(book.id)
         if key == nil { key = await FolioOpenLibrary.work(title: book.title, author: book.authors).flatMap { FolioOpenLibrary.workKey($0.id) } }
         if let key, let found = try? await series(ofWork: key), !found.isEmpty { return found }
-        return (try? await series(titles: [book.title] + book.alternateTitles, author: book.authors)) ?? []
+        return (try? await series(titles: [book.title] + (book.alternateTitles ?? []), author: book.authors)) ?? []
     }
 
     /// Every book in a series, in reading order, with Open Library's covers and ratings.
@@ -646,7 +646,7 @@ enum FolioWikidataSeries {
         for row in missed where !row.title.isEmpty && !isBareID(row.title) && !author.isEmpty {
             guard let position = row.position, !out.contains(where: { $0.position == position }),
                   var book = await FolioOpenLibrary.work(title: row.title, author: author),
-                  BookAutoMatch.sameTitle(book.title, row.title) || book.alternateTitles.contains(where: { BookAutoMatch.sameTitle($0, row.title) }),
+                  BookAutoMatch.sameTitle(book.title, row.title) || (book.alternateTitles ?? []).contains(where: { BookAutoMatch.sameTitle($0, row.title) }),
                   seen.insert(book.id).inserted else { continue }
             if let year = row.year { book.year = year }
             out.append(HCSeriesBook(position: position, book: book))
