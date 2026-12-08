@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.159",
+          "buildVersion": "160",
+          "date": "2026-12-08",
+          "localizedDescription": "Fix WebDAV (pCloud) sync both ways: keep the library on bad reads, ask again for dropped books, take in files dropped in the Folio folder (1.0.159)",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.159-160/Folio-1.0.159-160.ipa",
+          "size": 7261571,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.158",
           "buildVersion": "159",
           "date": "2026-12-08",
