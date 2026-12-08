@@ -128,10 +128,10 @@ enum LibraryMatch {
         private var entries: [Entry] = []
         private var byForm: [String: [Int]] = [:]
 
-        init(_ books: [(title: String, author: String)]) {
+        init(_ books: [(titles: [String], author: String)]) {
             for (position, book) in books.enumerated() {
                 let entry = Entry(position: position, surnames: LibraryMatch.surnames(book.author),
-                                  forms: LibraryMatch.forms([book.title]))
+                                  forms: LibraryMatch.forms(book.titles))
                 for form in entry.forms.all { byForm[form, default: []].append(entries.count) }
                 entries.append(entry)
             }

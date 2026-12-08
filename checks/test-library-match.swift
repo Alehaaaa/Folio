@@ -26,7 +26,7 @@ import Foundation
         var failed = false
         for (titles, author, file, fileAuthor, want) in cases {
             let got = LibraryMatch.same(titles: titles, author: author, as: [file], by: fileAuthor)
-            let index = LibraryMatch.Index([(title: "Otro libro", author: "Nadie Nunca"), (title: file, author: fileAuthor)])
+            let index = LibraryMatch.Index([(titles: ["Otro libro"], author: "Nadie Nunca"), (titles: [file], author: fileAuthor)])
             let indexed = index.matches(titles: titles, author: author) == [1]
             let ok = got == want && indexed == want
             print(ok ? "PASS" : "FAIL", "\(titles) by \(author) ~ \(file) by \(fileAuthor) -> \(got)/\(indexed)")

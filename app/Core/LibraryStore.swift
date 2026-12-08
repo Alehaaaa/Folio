@@ -493,10 +493,11 @@ final class LibraryStore {
         for book in data.books {
             hasher.combine(book.title)
             hasher.combine(book.author)
+            hasher.combine(book.workTitles)
         }
         let signature = hasher.finalize()
         if let cachedIndex, cachedIndex.signature == signature { return cachedIndex.index }
-        let index = LibraryMatch.Index(data.books.map { (title: $0.title, author: $0.author) })
+        let index = LibraryMatch.Index(data.books.map { (titles: [$0.title] + ($0.workTitles ?? []), author: $0.author) })
         cachedIndex = (signature, index)
         return index
     }
@@ -971,6 +972,17 @@ final class LibraryStore {
 
     /// Lets other reading services (iOS sync) follow status changes.
     static var statusChanged: ((UUID) -> Void)?
+
+    /// Remembers the titles of the work a copy is linked to (see `LocalBook.workTitles`).
+    func rememberWorkTitles(_ id: UUID, _ titles: [String]) {
+        guard let current = book(id) else { return }
+        var seen = Set([BookAutoMatch.words(current.title).joined(separator: " ")])
+        let kept = titles.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && seen.insert(BookAutoMatch.words($0).joined(separator: " ")).inserted }.prefix(12)
+        let value = kept.isEmpty ? nil : Array(kept)
+        guard current.workTitles != value else { return }
+        update(id) { $0.workTitles = value }
+    }
 
     func setStatus(_ id: UUID, _ status: ReadingStatus, hardcover: HardcoverClient? = nil) {
         update(id) { b in

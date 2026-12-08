@@ -930,25 +930,48 @@ final class HardcoverClient {
 
     /// The series (sagas) a book belongs to, with its place in each.
     func series(forBook id: Int) async throws -> [(id: Int, name: String, position: Double?)] {
-        let d = try await query("""
-        query BookSeries($id: Int!) { book_series(where: {book_id: {_eq: $id}}) { position series { id name } } }
-        """, ["id": id])
-        let all: [(id: Int, name: String, position: Double?)] = d["book_series"].array.compactMap { r in
-            guard let sid = r["series"]["id"].int, let name = r["series"]["name"].string else { return nil }
-            return (sid, name, r["position"].double)
+        // The saga's size decides which of two listings of the same books leads.
+        let d: JSON
+        var sized = true
+        if let rich = try? await query("""
+        query BookSeriesSized($id: Int!) { book_series(where: {book_id: {_eq: $id}}) { position series { id name primary_books_count } } }
+        """, ["id": id]) {
+            d = rich
+        } else {
+            sized = false
+            d = try await query("""
+            query BookSeries($id: Int!) { book_series(where: {book_id: {_eq: $id}}) { position series { id name } } }
+            """, ["id": id])
         }
-        // Hardcover often lists the same saga twice ("Red Rising" and "Red Rising Saga"):
-        // keep one per name, preferring the fuller name.
-        var out: [(id: Int, name: String, position: Double?)] = []
+        struct Found { var id: Int; var name: String; var position: Double?; var size: Int }
+        let all: [Found] = d["book_series"].array.compactMap { r in
+            guard let sid = r["series"]["id"].int, let name = r["series"]["name"].string else { return nil }
+            return Found(id: sid, name: name, position: r["position"].double,
+                         size: sized ? (r["series"]["primary_books_count"].int ?? 0) : 0)
+        }
+        // Hardcover often lists the same saga twice ("Red Rising" and "Red Rising Saga"),
+        // sometimes numbered differently (a sub-series' "3" beside the saga's "6"). Keep one
+        // listing whole, the bigger saga, else the numbered one, else the fuller name: a
+        // place is only ever shown with the series it belongs to.
+        func better(_ a: Found, than b: Found) -> Bool {
+            if a.size != b.size { return a.size > b.size }
+            if (a.position != nil) != (b.position != nil) { return a.position != nil }
+            return a.name.count > b.name.count
+        }
+        var out: [Found] = []
         for s in all {
             let key = Self.seriesKey(s.name)
-            if let i = out.firstIndex(where: { Self.seriesKey($0.name) == key && ($0.position == nil || s.position == nil || $0.position == s.position) }) {
-                if s.name.count > out[i].name.count { out[i] = (s.id, s.name, s.position ?? out[i].position) }
+            if let i = out.firstIndex(where: { Self.seriesKey($0.name) == key }) {
+                if better(s, than: out[i]) { out[i] = s }
             } else {
                 out.append(s)
             }
         }
-        return out
+        if sized {
+            // The whole saga before its parts; Hardcover's order otherwise.
+            out = out.enumerated().sorted { ($0.element.size, -$0.offset) > ($1.element.size, -$1.offset) }.map(\.element)
+        }
+        return out.map { (id: $0.id, name: $0.name, position: $0.position) }
     }
 
     static func seriesKey(_ name: String) -> String {

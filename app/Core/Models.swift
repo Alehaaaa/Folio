@@ -139,6 +139,10 @@ struct LocalBook: Codable, Identifiable, Hashable {
     var syncedProgressPages: Int?
     var series: String?
     var seriesIndex: Double?
+    /// The titles of the work this copy is linked to, in other languages too
+    /// ("Light Bringer" for "El portador de luz"), so catalogue lists that show the
+    /// work under another title still know the book is in the library.
+    var workTitles: [String]?
     var seriesChecked: Bool?
     /// Set once Hardcover was asked for the series of a linked book that had none.
     var seriesHardcoverChecked: Bool?

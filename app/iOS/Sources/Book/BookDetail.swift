@@ -427,7 +427,7 @@ struct FolioMobileBookDetail: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Show ratings and reviews")
             }
-            if let series = bookSeries.first {
+            if let series = shownSeries.first {
                 NavigationLink(value: FolioMobileSeriesRoute(id: series.id, name: series.name, currentBookID: linkedID)) {
                     Label {
                         Text(series.position.map { "Book \($0.formatted()) of \(series.name)" } ?? series.name)
@@ -1096,7 +1096,7 @@ struct FolioMobileBookDetail: View {
     /// The saga as a shelf of covers, with this book marked.
     @ViewBuilder
     private var seriesSection: some View {
-        if let first = bookSeries.first {
+        if let first = shownSeries.first {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(first.name)
@@ -1146,11 +1146,37 @@ struct FolioMobileBookDetail: View {
         }
     }
 
-    /// This book's place in the series: its Hardcover id, or its numbered place in a Wikidata list.
+    /// This book's place in the series: the entry that is this book, else its numbered place.
     private func isCurrentEntry(_ entry: HCSeriesBook) -> Bool {
-        if entry.book.id == linkedID || entry.book.id == initialRemote?.id { return true }
+        if let identified = identifiedSeriesEntry { return identified.id == entry.id }
         guard let place = bookSeries.first?.position, entry.position == place else { return false }
         return seriesEntries.filter { $0.position == place }.count == 1
+    }
+
+    /// The list entry that is this book: the same record, the record your copy is, or
+    /// the same work under its own title ("Light Bringer" for "El portador de luz").
+    /// Catalogues list some books twice, once unnumbered: the numbered entry wins.
+    private var identifiedSeriesEntry: HCSeriesBook? {
+        guard !seriesEntries.isEmpty else { return nil }
+        let titles = Set([title, remote?.title, remoteDetails?.title, initialRemote?.title, local?.title]
+            .compactMap { $0 } + (local?.workTitles ?? []) + (remote?.alternateTitles ?? []))
+        let matches = seriesEntries.filter { entry in
+            if entry.book.id == linkedID || entry.book.id == initialRemote?.id { return true }
+            if let local, overrides.libraryCopy(of: entry.book)?.id == local.id { return true }
+            return BookAutoMatch.sameAuthor(entry.book.authors, author)
+                && titles.contains { BookAutoMatch.sameTitle($0, entry.book.title) }
+        }
+        return matches.first { FolioSeriesCache.isMain($0.position) } ?? matches.first
+    }
+
+    /// The series as shown: the first one's number comes from the list when the list
+    /// knows this book, so the page never says "Book 3" while the list shows it as 6.
+    private var shownSeries: [HCBookSeries] {
+        guard var first = bookSeries.first else { return bookSeries }
+        if let entry = identifiedSeriesEntry, let place = entry.position, FolioSeriesCache.isMain(place) {
+            first.position = place
+        }
+        return [first] + bookSeries.dropFirst()
     }
 
     private func seriesTile(_ entry: HCSeriesBook) -> some View {
@@ -1234,7 +1260,7 @@ struct FolioMobileBookDetail: View {
             if let isbn10 = nonEmpty(edition?.isbn10), local?.isbn == nil, nonEmpty(edition?.isbn13) != nil {
                 detailRow("ISBN-10") { Text(isbn10).textSelection(.enabled).monospacedDigit() }
             }
-            ForEach(bookSeries.prefix(2), id: \.id) { series in
+            ForEach(shownSeries.prefix(2), id: \.id) { series in
                 NavigationLink(value: FolioMobileSeriesRoute(id: series.id, name: series.name, currentBookID: linkedID)) {
                     detailRow("Series") {
                         HStack(spacing: 6) {
@@ -1437,7 +1463,11 @@ struct FolioMobileBookDetail: View {
 
     @MainActor
     private func loadOpenSeries(_ base: HCBook) async {
-        let memberships = await FolioWikidataSeries.series(of: base)
+        // A translated copy linked to the work asks Wikidata by the work's titles too.
+        var probe = base
+        probe.alternateTitles = Array(Set(overrides.knownTitles(of: base)
+            + [remoteDetails?.title, local?.title].compactMap { $0 } + (local?.workTitles ?? [])))
+        let memberships = await FolioWikidataSeries.series(of: probe)
         guard !Task.isCancelled else { return }
         if let first = memberships.first, let entries = try? await FolioWikidataSeries.books(first.id), entries.count > 1 {
             let found = memberships.prefix(3).map { HCBookSeries(id: $0.id, name: $0.name, position: $0.position) }
@@ -1544,7 +1574,14 @@ struct FolioMobileBookDetail: View {
                                                    editionTitle: editionID == nil ? requestedEditionTitle : nil)
         if !Task.isCancelled { settledPageID = linkedID }
         guard let page = answer, !Task.isCancelled else { return }
-        if let book = page.book { remoteDetails = book }
+        if let book = page.book {
+            remoteDetails = book
+            // Your copy remembers the work's own titles, so lists showing the work
+            // under them ("Light Bringer") still know you have it.
+            if let local, local.hardcoverBookID == book.id {
+                library.rememberWorkTitles(local.id, [book.title] + (book.editionTitle.map { [$0] } ?? []) + (book.alternateTitles ?? []))
+            }
+        }
         myHardcoverBook = page.userBook
         if let userBook = page.userBook { FolioBookStates.shared.adoptHardcover([userBook]) }
         loadedPageID = linkedID
