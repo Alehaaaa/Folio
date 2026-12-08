@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.160",
+          "buildVersion": "161",
+          "date": "2026-12-08",
+          "localizedDescription": "Saga place and \"In library\" for translated copies (1.0.160)",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.160-161/Folio-1.0.160-161.ipa",
+          "size": 7272163,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.159",
           "buildVersion": "160",
           "date": "2026-12-08",
