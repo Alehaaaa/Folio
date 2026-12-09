@@ -14,6 +14,9 @@ struct EPUBMetadataExtras: Sendable, Hashable {
 }
 
 enum EPUBHardcoverEnricher {
+    // The XML factory methods return Any on macOS and XMLNode on iOS.
+    private static func xmlNode(_ value: Any) -> XMLNode { value as! XMLNode }
+
     private static let dublinCore = "http://purl.org/dc/elements/1.1/"
 
     static func apply(in extractedRoot: URL, book: HCBook, coverData: Data?, extras: EPUBMetadataExtras = .init()) throws {
@@ -37,7 +40,7 @@ enum EPUBHardcoverEnricher {
         // Declare a Dublin Core prefix for new nodes without changing existing namespaces.
         let hasDCNamespace = metadata.namespaces?.contains(where: { $0.name == "dc" && $0.stringValue == dublinCore }) == true
         if !hasDCNamespace {
-            metadata.addNamespace(XMLNode.namespace(withName: "dc", stringValue: dublinCore))
+            metadata.addNamespace(xmlNode(XMLNode.namespace(withName: "dc", stringValue: dublinCore)))
         }
 
         if !book.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -109,21 +112,21 @@ enum EPUBHardcoverEnricher {
                 coverItem = XMLElement(name: "item")
                 manifest.addChild(coverItem)
             }
-            coverItem.addAttribute(XMLNode.attribute(withName: "id", stringValue: newID))
-            coverItem.addAttribute(XMLNode.attribute(withName: "href", stringValue: name))
-            coverItem.addAttribute(XMLNode.attribute(withName: "media-type", stringValue: "image/png"))
+            coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "id", stringValue: newID)))
+            coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "href", stringValue: name)))
+            coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "media-type", stringValue: "image/png")))
             if epub3 {
-                coverItem.addAttribute(XMLNode.attribute(withName: "properties", stringValue: "cover-image"))
+                coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "properties", stringValue: "cover-image")))
             }
 
             if let meta = all(metadata, "./*[local-name()='meta']").first(where: {
                 $0.attribute(forName: "name")?.stringValue?.lowercased() == "cover"
             }) {
-                meta.addAttribute(XMLNode.attribute(withName: "content", stringValue: newID))
+                meta.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: newID)))
             } else if !epub3 {
                 let meta = XMLElement(name: "meta")
-                meta.addAttribute(XMLNode.attribute(withName: "name", stringValue: "cover"))
-                meta.addAttribute(XMLNode.attribute(withName: "content", stringValue: newID))
+                meta.addAttribute(xmlNode(XMLNode.attribute(withName: "name", stringValue: "cover")))
+                meta.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: newID)))
                 metadata.addChild(meta)
             }
         }
@@ -153,11 +156,11 @@ enum EPUBHardcoverEnricher {
         if let existing = all(metadata, "./*[local-name()='meta']").first(where: {
             $0.attribute(forName: "name")?.stringValue == name
         }) {
-            existing.addAttribute(XMLNode.attribute(withName: "content", stringValue: content))
+            existing.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: content)))
         } else {
             let meta = XMLElement(name: "meta")
-            meta.addAttribute(XMLNode.attribute(withName: "name", stringValue: name))
-            meta.addAttribute(XMLNode.attribute(withName: "content", stringValue: content))
+            meta.addAttribute(xmlNode(XMLNode.attribute(withName: "name", stringValue: name)))
+            meta.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: content)))
             metadata.addChild(meta)
         }
     }

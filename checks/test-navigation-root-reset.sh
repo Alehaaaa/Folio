@@ -62,7 +62,7 @@ struct FolioMobileReading: Identifiable { let id: UUID }
         // Source extensions live in Settings, so every layout fits the five-tab limit.
         for layout in [FolioMobileTabLayout.compact, .full] {
             let tabs = 2 + 2 - layout.moreRoutes.count + (layout.moreRoutes.isEmpty ? 0 : 1) + 1
-            precondition(tabs <= FolioMobileTabLayout.maxTabs, "\(layout) has \(tabs) tabs")
+            precondition(tabs <= FolioMobileTabLayout.maxTabs, "\\(layout) has \\(tabs) tabs")
         }
         precondition(FolioMobileTabLayout(width: 393, regular: false, phone: true) == .full, "iPhone portrait shows every tab")
         precondition(FolioMobileTabLayout(width: 932, regular: true, phone: true) == .full, "iPhone landscape")
