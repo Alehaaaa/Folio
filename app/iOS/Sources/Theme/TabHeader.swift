@@ -11,7 +11,7 @@ struct FolioTabHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 46, weight: .regular, design: .serif))
                 .tracking(-1.5)
                 .foregroundStyle(FolioTheme.ink)
@@ -142,14 +142,10 @@ struct FolioNativeSearchField: NSViewRepresentable {
     }
 }
 #else
-/// Liquid Glass where the system has it, a soft fill before that.
+/// Interactive Liquid Glass behind the search field.
 private struct FolioSearchGlass: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: Capsule())
-        } else {
-            content.background(.regularMaterial, in: Capsule())
-        }
+        content.glassEffect(.regular.interactive(), in: Capsule())
     }
 }
 #endif
@@ -186,7 +182,7 @@ struct FolioPageHeaderBar<Trailing: View>: View {
                 .accessibilityLabel("Back")
             }
             #endif
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 46, weight: .regular, design: .serif))
                 .tracking(-1.5)
                 .foregroundStyle(FolioTheme.ink)

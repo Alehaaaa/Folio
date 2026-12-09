@@ -30,7 +30,7 @@ struct FolioMobileRow<Content: View>: View {
             if let seeAll {
                 NavigationLink(value: seeAll) {
                     HStack(spacing: 6) {
-                        Text(title)
+                        Text(LocalizedStringKey(title))
                             .font(.folioDisplay(.title2))
                             .foregroundStyle(FolioTheme.ink)
                         Image(systemName: "chevron.right")
@@ -44,7 +44,7 @@ struct FolioMobileRow<Content: View>: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHint("Show all")
             } else {
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.folioDisplay(.title2))
                     .foregroundStyle(FolioTheme.ink)
                     .accessibilityAddTraits(.isHeader)

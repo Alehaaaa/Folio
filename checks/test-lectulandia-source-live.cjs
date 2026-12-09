@@ -6,6 +6,9 @@ const cp = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+require("./async-folio.cjs");
+
+(async () => {
 
 const code = fs.readFileSync(path.join(__dirname, '../extensions/lectulandia.js'), 'utf8');
 const mirrors = ['https://ww3.lectulandia.com', 'https://ww3.lectulandia.co'];
@@ -45,7 +48,7 @@ for (const host of mirrors) {
   const page2 = source.cards(curl(`${host}/search/don+quijote/page/2/`));
   assert.ok(page2.length >= 1, `${host} pagination did not yield a next page`);
 
-  const result = source.details({ id: book, url: host + book, title: 'Don Quijote de la Mancha',
+  const result = await source.details({ id: book, url: host + book, title: 'Don Quijote de la Mancha',
     authors: ['Miguel de Cervantes'] });
   assert.equal(result.title, 'Don Quijote de la Mancha');
   assert.ok(result.authors.some(name => name.includes('Cervantes')));
@@ -68,3 +71,4 @@ for (const host of mirrors) {
   console.log(`PASS ${host}: ${found.length} search cards, ${page2.length} page-2 cards; Spanish title/author, image HTTP 200, 2 EPUB + 2 PDF candidates and provider HTML countdown; ${(performance.now() - began).toFixed(0)} ms`);
 }
 console.log(`PASS Lectulandia live: ${requests} read-only HTTP requests, slowest ${slowestMS.toFixed(0)} ms; no book bytes downloaded`);
+})().catch((error) => { console.error(error); process.exit(1); });

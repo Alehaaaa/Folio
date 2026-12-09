@@ -35,6 +35,8 @@ struct FolioMobileReaderView: View {
     @State private var showNoteEditor = false
     @State private var showDictionary = false
     @State private var showFact = false
+    @State private var showRecap = false
+    @State private var showReadium = false
     @State private var showTranslation = false
     @State private var chooseTranslationLanguage = false
     @State private var translationSource = ""
@@ -45,7 +47,7 @@ struct FolioMobileReaderView: View {
     @State private var pendingSelection: FolioMobileSelection?
     @State private var selectionError: String?
     @State private var noteDraft = ""
-    @State private var annotations = ReadingAnnotationsStore.shared
+    @Environment(ReadingAnnotationsStore.self) private var annotations
     @State private var pdfInteraction = FolioMobilePDFInteraction()
     @State private var lastTick = Date()
     @State private var lastSaved = Date.distantPast
@@ -133,6 +135,19 @@ struct FolioMobileReaderView: View {
                             }
                         }
                 }
+            }
+        }
+        .fullScreenCover(isPresented: $showReadium, onDismiss: {
+            // Readium saved its own place: pick it up here.
+            if let position = book?.position { engine?.go(chapter: position.chapter, fraction: position.fraction) }
+        }) {
+            FolioReadiumReader(bookID: bookID) { showReadium = false }
+        }
+        .sheet(isPresented: $showRecap) {
+            if let engine {
+                FolioRecapView(title: book?.title ?? "", author: book?.author ?? "",
+                               chapters: engine.content.chapters, chapter: engine.chapter,
+                               fraction: engine.chapterFraction)
             }
         }
         .sheet(isPresented: $showFact) {
@@ -317,11 +332,11 @@ struct FolioMobileReaderView: View {
                 .accessibilityAddTraits(.isHeader)
 
             if let engine, !engine.content.toc.isEmpty {
-                chromeButton("Contents", systemImage: "list.bullet") { showContents = true }
+                chromeButton(String(localized: "Contents"), systemImage: "list.bullet") { showContents = true }
             }
             if engine != nil || pdf != nil {
-                chromeButton("Text and Reading Appearance", systemImage: "textformat.size") { showAppearance = true }
-                chromeButton(hasBookmark ? "Remove Bookmark" : "Bookmark This Page",
+                chromeButton(String(localized: "Text and Reading Appearance"), systemImage: "textformat.size") { showAppearance = true }
+                chromeButton(hasBookmark ? String(localized: "Remove Bookmark") : String(localized: "Bookmark This Page"),
                              systemImage: hasBookmark ? "bookmark.fill" : "bookmark") { toggleBookmark() }
                 Menu {
                     Button("Highlights, Notes & Quotes", systemImage: "text.book.closed") {
@@ -329,6 +344,15 @@ struct FolioMobileReaderView: View {
                     }
                     Button("Annotate Selected Text", systemImage: "highlighter") {
                         handleSelection(.more)
+                    }
+                    if engine != nil && FolioRecap.isAvailable {
+                        Button("Recap So Far", systemImage: "sparkles") { showRecap = true }
+                    }
+                    if engine != nil && !(engine?.content.isComic ?? false) {
+                        Button("Open in Readium (Test)", systemImage: "flask") {
+                            savePosition()
+                            showReadium = true
+                        }
                     }
                     Divider()
                     Picker("Reading Mode", selection: Binding(
@@ -703,9 +727,9 @@ final class FolioMobilePDFView: PDFView {
         guard builder.system == .context, let selectionAction, currentSelection != nil else { return }
         let menu = UIMenu(title: "", identifier: UIMenu.Identifier("app.folio.reader.pdf-annotate"),
                           options: .displayInline, children: [
-            UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) { _ in selectionAction(.highlight) },
-            UIAction(title: "Add Note", image: UIImage(systemName: "note.text.badge.plus")) { _ in selectionAction(.note) },
-            UIAction(title: "More…", image: UIImage(systemName: "ellipsis.circle")) { _ in selectionAction(.more) },
+            UIAction(title: String(localized: "Highlight"), image: UIImage(systemName: "highlighter")) { _ in selectionAction(.highlight) },
+            UIAction(title: String(localized: "Add Note"), image: UIImage(systemName: "note.text.badge.plus")) { _ in selectionAction(.note) },
+            UIAction(title: String(localized: "More…"), image: UIImage(systemName: "ellipsis.circle")) { _ in selectionAction(.more) },
         ])
         if builder.menu(for: .standardEdit) != nil {
             builder.insertSibling(menu, beforeMenu: .standardEdit)

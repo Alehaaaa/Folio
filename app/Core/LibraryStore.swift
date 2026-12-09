@@ -34,6 +34,11 @@ final class LibraryStore {
         }
         if decodeStoredEntities() { save() }
         fillInSeries()
+        #if os(macOS)
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { LibraryStore.shared.flushSaves() }
+        }
+        #endif
     }
 
     /// Saves run in order on a background queue: encoding the whole library on the
@@ -80,14 +85,42 @@ final class LibraryStore {
     func save() {
         changeCount &+= 1
         Self.didSave?()
+        scheduleWrite()
+        scheduleWidgetPublish()
+    }
+
+    /// The reader saves on every page turn and every few seconds of reading, and
+    /// each save used to encode the whole library (every book, the Goodreads list,
+    /// reading time). Saves within a moment of each other now share one write.
+    @ObservationIgnored private var pendingWrite: Task<Void, Never>?
+
+    private func scheduleWrite() {
+        guard pendingWrite == nil else { return }
+        pendingWrite = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard let self, !Task.isCancelled else { return }
+            self.pendingWrite = nil
+            self.write(waiting: false)
+        }
+    }
+
+    private func write(waiting: Bool) {
         let snapshot = data
         let url = dataURL
-        Self.saveQueue.async {
+        let work = {
             let enc = JSONEncoder()
             enc.outputFormatting = [.sortedKeys]
             if let raw = try? enc.encode(snapshot) { try? raw.write(to: url, options: .atomic) }
         }
-        scheduleWidgetPublish()
+        if waiting { Self.saveQueue.sync(execute: work) } else { Self.saveQueue.async(execute: work) }
+    }
+
+    /// Writes a waiting save now, as the app leaves the screen or quits.
+    func flushSaves() {
+        guard let pending = pendingWrite else { return }
+        pending.cancel()
+        pendingWrite = nil
+        write(waiting: true)
     }
 
     /// Widgets are rebuilt at most every couple of seconds: the reader saves on

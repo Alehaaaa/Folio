@@ -365,10 +365,10 @@ final class FolioMobileReaderWebView: WKWebView {
         super.buildMenu(with: builder)
         guard builder.system == .context, let selectionAction else { return }
         let actions = [
-            UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) { _ in selectionAction(.highlight) },
-            UIAction(title: "Add Note", image: UIImage(systemName: "note.text.badge.plus")) { _ in selectionAction(.note) },
-            UIAction(title: "Save Quote", image: UIImage(systemName: "quote.bubble")) { _ in selectionAction(.quote) },
-            UIAction(title: "More…", image: UIImage(systemName: "ellipsis.circle")) { _ in selectionAction(.more) },
+            UIAction(title: String(localized: "Highlight"), image: UIImage(systemName: "highlighter")) { _ in selectionAction(.highlight) },
+            UIAction(title: String(localized: "Add Note"), image: UIImage(systemName: "note.text.badge.plus")) { _ in selectionAction(.note) },
+            UIAction(title: String(localized: "Save Quote"), image: UIImage(systemName: "quote.bubble")) { _ in selectionAction(.quote) },
+            UIAction(title: String(localized: "More…"), image: UIImage(systemName: "ellipsis.circle")) { _ in selectionAction(.more) },
         ]
         let menu = UIMenu(title: "", identifier: UIMenu.Identifier("app.folio.reader.annotate"),
                           options: .displayInline, children: actions)

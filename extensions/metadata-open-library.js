@@ -4,7 +4,7 @@ var source = {
   kind: "metadata",
   name: "Open Library",
   description: "Editions and covers in the book's language, subjects and page counts.",
-  version: "1.0.1",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: ["https://openlibrary.org"],
   settings: [],
@@ -24,7 +24,7 @@ var source = {
 
   cover: function (id) { return id && id > 0 ? "https://covers.openlibrary.org/b/id/" + id + "-L.jpg" : null; },
 
-  metadata: function (book) {
+  metadata: async function (book) {
     var title = String(book.title || "").replace(/\s*[\(\[].*?[\)\]]\s*/g, " ").split(/[:;]/)[0].trim();
     var author = String(book.author || "").split(/,|&/)[0].trim();
     var url = "https://openlibrary.org/search.json?limit=6&title=" + encodeURIComponent(title) +
@@ -33,7 +33,7 @@ var source = {
       "editions,editions.title,editions.cover_i,editions.language,editions.publisher,editions.isbn,editions.publish_date,editions.number_of_pages_median";
     if (book.language) url += "&lang=" + encodeURIComponent(book.language);
     var docs;
-    try { docs = folio.fetchJSON(url).docs || []; } catch (e) { folio.log("Open Library: " + e); return []; }
+    try { docs = (await folio.fetchJSONAsync(url)).docs || []; } catch (e) { folio.log("Open Library: " + e); return []; }
     var self = this;
     var out = [];
     docs.forEach(function (doc) {

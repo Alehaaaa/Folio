@@ -38,3 +38,9 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
+
+      - name: Swift Testing suite
+        working-directory: app
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tail -80

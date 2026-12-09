@@ -62,7 +62,7 @@ struct FolioMobileLibraryView: View {
                         .foregroundStyle(FolioTheme.ink)
                         .accessibilityLabel("Filter and Sort")
                     }
-                    FolioHeaderIcon(symbol: "plus", label: "Import books", action: showImporter)
+                    FolioHeaderIcon(symbol: "plus", label: String(localized: "Import books"), action: showImporter)
                 }
                 .padding(.horizontal, 20)
 
@@ -153,6 +153,7 @@ struct FolioMobileLibraryView: View {
                 ForEach(books) { book in
                     NavigationLink(value: book.id) {
                         FolioMobileBookTile(book: book, showsSeries: sorting == .series)
+                            .folioZoomSource(FolioZoom.id(book.id))
                     }
                     .buttonStyle(.plain)
                     .folioBookContextMenu(book)
@@ -169,13 +170,13 @@ enum FolioMobileSort: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .recent: "Recently Opened"
-        case .added: "Recently Added"
-        case .title: "Title"
-        case .author: "Author"
-        case .series: "Series"
-        case .progress: "Progress"
-        case .published: "Publication Date"
+        case .recent: String(localized: "Recently Opened")
+        case .added: String(localized: "Recently Added")
+        case .title: String(localized: "Title")
+        case .author: String(localized: "Author")
+        case .series: String(localized: "Series")
+        case .progress: String(localized: "Progress")
+        case .published: String(localized: "Publication Date")
         }
     }
 

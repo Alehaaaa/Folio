@@ -99,7 +99,7 @@ final class FolioKoboSync {
     // MARK: One round
 
     func syncNow() async {
-        guard let endpoint, !syncing else { return }
+        guard let endpoint, !syncing, FolioNetworkStatus.shared.isOnline else { return }
         syncing = true
         defer { syncing = false }
         let store = LibraryStore.shared

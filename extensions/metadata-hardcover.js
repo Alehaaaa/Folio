@@ -1,5 +1,5 @@
 // Folio metadata source: Hardcover, through the reader's own Hardcover account.
-// folio.hardcover(query, variablesJSON) is a bridge Folio gives only to this bundled source: it runs
+// folio.hardcoverAsync(query, variablesJSON) is a bridge Folio gives only to this bundled source: it runs
 // the GraphQL query with the reader's token and Folio's rate limiting, and returns the data as JSON
 // text (null when not signed in). See metadata-google-books.js for the call and record shape.
 var source = {
@@ -7,7 +7,7 @@ var source = {
   kind: "metadata",
   name: "Hardcover",
   description: "The work and its editions in the book's language: titles, covers, publishers, pages, ISBNs and series.",
-  version: "1.0.2",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: [],
   settings: [],
@@ -19,9 +19,9 @@ var source = {
            finnish: "fi", catalan: "ca", czech: "cs", turkish: "tr", greek: "el", korean: "ko", arabic: "ar",
            hebrew: "he", hindi: "hi", ukrainian: "uk" },
 
-  ask: function (query, variables) {
-    if (typeof folio.hardcover !== "function") return null;
-    var text = folio.hardcover(query, JSON.stringify(variables || {}));
+  ask: async function (query, variables) {
+    if (typeof folio.hardcoverAsync !== "function") return null;
+    var text = await folio.hardcoverAsync(query, JSON.stringify(variables || {}));
     return text ? JSON.parse(text) : null;
   },
 
@@ -36,8 +36,8 @@ var source = {
   },
 
   // The work behind a file: its title, or any edition title (translations), by the same author.
-  findWork: function (book) {
-    var data = this.ask('query S($q: String!) { search(query: $q, query_type: "Book", per_page: 20, page: 1) { results } }',
+  findWork: async function (book) {
+    var data = await this.ask('query S($q: String!) { search(query: $q, query_type: "Book", per_page: 20, page: 1) { results } }',
                         { q: book.title + " " + String(book.author || "").split(/,|&/)[0] });
     if (!data) return null;
     var results = data.search && data.search.results;
@@ -74,10 +74,10 @@ var source = {
     };
   },
 
-  metadata: function (book) {
-    var id = book.hardcoverBookID || this.findWork(book);
+  metadata: async function (book) {
+    var id = book.hardcoverBookID || await this.findWork(book);
     if (!id) return [];
-    var data = this.ask('query W($id: Int!) { books(where: {id: {_eq: $id}}, limit: 1) { id title description pages release_year image { url } cached_contributors cached_tags } ' +
+    var data = await this.ask('query W($id: Int!) { books(where: {id: {_eq: $id}}, limit: 1) { id title description pages release_year image { url } cached_contributors cached_tags } ' +
                         'book_series(where: {book_id: {_eq: $id}}) { position series { name } } }', { id: id });
     var b = data && data.books && data.books[0];
     if (!b) return [];
@@ -92,14 +92,14 @@ var source = {
     var self = this;
     // The edition the reader linked or marked on their shelf comes first.
     if (book.hardcoverEditionID) {
-      var linked = this.ask("query L($id: Int!) { editions(where: {id: {_eq: $id}}, limit: 1) { " + this.editionFields + " } }",
+      var linked = await this.ask("query L($id: Int!) { editions(where: {id: {_eq: $id}}, limit: 1) { " + this.editionFields + " } }",
                             { id: book.hardcoverEditionID });
       (linked && linked.editions || []).forEach(function (e) { seen[e.id] = true; out.push(self.record(e, work, book, null)); });
     }
     var name = String(book.languageName || "").replace(/[^A-Za-z ]/g, "");
     // Hardcover refuses text-pattern filters (HTTP 403), so the language is
     // matched here among the book's most-read editions.
-    var editions = this.ask("query E($id: Int!) { editions(where: {book_id: {_eq: $id}}, order_by: {users_count: desc}, limit: 60) { " +
+    var editions = await this.ask("query E($id: Int!) { editions(where: {book_id: {_eq: $id}}, order_by: {users_count: desc}, limit: 60) { " +
                             this.editionFields + " } }", { id: id });
     var list = (editions && editions.editions) || [];
     if (name) {

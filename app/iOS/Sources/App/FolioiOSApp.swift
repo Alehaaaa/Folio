@@ -20,6 +20,8 @@ struct FolioIOSApp: App {
         FolioLog.start()
         FolioEncryptedDNS.shared.start()
         DownloadQueue.networkNote = { FolioEncryptedDNS.shared.logNote }
+        FolioNetworkStatus.install()
+        FolioBackgroundDownloads.shared.start()
         FolioTheme.applyAppearance()
         FolioShelfSync.install()
     }
@@ -27,7 +29,7 @@ struct FolioIOSApp: App {
     var body: some Scene {
         WindowGroup {
             FolioMobileRootView()
-                .folioCoverPeekHost()
+                .folioStores()
                 .tint(FolioTheme.accent)
                 .environment(library)
                 .environment(hardcover)

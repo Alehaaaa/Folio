@@ -1,8 +1,10 @@
-// swiftc -swift-version 5 app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift app/Core/LibraryMatch.swift checks/test-library-match.swift -o /tmp/t && /tmp/t
+// Ported from checks/test-library-match.swift; run with `swift test` in app/.
 import Foundation
+import Testing
+@testable import Folio
 
-@main struct LibraryMatchCheck {
-    static func main() {
+@Suite("Owned-book matching") struct LibraryMatchTests {
+    @Test func sameBook() {
         // (catalogue titles, catalogue author, library title, library author, same book)
         let cases: [([String], String, String, String, Bool)] = [
             (["Balada de Pájaros Cantores y Serpientes"], "Suzanne Collins",
@@ -23,15 +25,12 @@ import Foundation
             (["Sunrise on the Reaping"], "Suzanne Collins", "Amanecer en la cosecha", "Suzanne Collins", false),
             (["Amanecer en la cosecha"], "Suzanne Collins", "Amanecer en la cosecha", "", true),
         ]
-        var failed = false
         for (titles, author, file, fileAuthor, want) in cases {
             let got = LibraryMatch.same(titles: titles, author: author, as: [file], by: fileAuthor)
             let index = LibraryMatch.Index([(titles: ["Otro libro"], author: "Nadie Nunca"), (titles: [file], author: fileAuthor)])
             let indexed = index.matches(titles: titles, author: author) == [1]
             let ok = got == want && indexed == want
-            print(ok ? "PASS" : "FAIL", "\(titles) by \(author) ~ \(file) by \(fileAuthor) -> \(got)/\(indexed)")
-            if !ok { failed = true }
+            #expect(ok, Comment(rawValue: "\(titles) by \(author) ~ \(file) by \(fileAuthor) -> \(got)/\(indexed)"))
         }
-        exit(failed ? 1 : 0)
     }
 }

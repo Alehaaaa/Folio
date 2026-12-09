@@ -67,7 +67,7 @@ struct FolioMobileCollectionsSettings: View {
 
 /// The reading reminder's sections, shown under Settings › Goals & Reminders.
 struct FolioMobileReminderSections: View {
-    @State private var reminders = ReadingReminders.shared
+    @Environment(ReadingReminders.self) private var reminders
 
     var body: some View {
         Group {

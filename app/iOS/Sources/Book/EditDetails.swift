@@ -170,8 +170,8 @@ struct FolioMobileEditDetails: View {
 
     @Environment(LibraryStore.self) private var library
     @Environment(\.dismiss) private var dismiss
-    @State private var overrides = FolioBookOverrides.shared
-    @State private var extensions = ExtensionStore.shared
+    @Environment(FolioBookOverrides.self) private var overrides
+    @Environment(ExtensionStore.self) private var extensions
     @State private var candidates: [FolioMetadataCandidate] = []
     @State private var loading = true
     @State private var saving = false
@@ -292,7 +292,6 @@ struct FolioMobileEditDetails: View {
             }
             .task { await start() }
         }
-        .folioCoverPeekHost()
     }
 
     // MARK: Sections
@@ -315,7 +314,7 @@ struct FolioMobileEditDetails: View {
             // horizontal swipe, so the strip couldn't scroll.
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
-                    coverChoice(selected: cover == nil, label: "Keep the current cover",
+                    coverChoice(selected: cover == nil, label: String(localized: "Keep the current cover"),
                                 fileURL: localBook.flatMap { library.coverURL($0) }, remoteURL: currentCoverURL,
                                 choose: { cover = nil }) {
                         if let localBook {
@@ -352,11 +351,7 @@ struct FolioMobileEditDetails: View {
             .overlay { ring(selected) }
             .contentShape(Rectangle())
             .onTapGesture(perform: choose)
-            .onLongPressGesture(minimumDuration: 0.3, maximumDistance: 8) {
-                FolioCoverPeek.shared.show(fileURL: fileURL, remoteURL: remoteURL)
-            } onPressingChanged: { pressing in
-                if !pressing { FolioCoverPeek.shared.hide() }
-            }
+            .folioCoverPeek(fileURL: fileURL, remoteURL: remoteURL)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -571,7 +566,7 @@ struct FolioMobileEditDetails: View {
 struct FolioMetadataSourcesEditor: View {
     var onChange: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
-    @State private var extensions = ExtensionStore.shared
+    @Environment(ExtensionStore.self) private var extensions
     @State private var order: [String] = ExtensionStore.shared.metadataSources.map(\.id)
 
     var body: some View {

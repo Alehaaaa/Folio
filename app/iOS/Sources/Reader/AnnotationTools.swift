@@ -31,7 +31,7 @@ struct FolioMobileAnnotationsSheet: View {
     let bookID: UUID
     let jump: (ReadingAnnotation) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var annotations = ReadingAnnotationsStore.shared
+    @Environment(ReadingAnnotationsStore.self) private var annotations
     @State private var editing: ReadingAnnotation?
     @State private var note = ""
 

@@ -124,7 +124,7 @@ struct FolioMobileSeriesView: View {
 
     @Environment(LibraryStore.self) private var library
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var saved = FolioSavedSeries.shared
+    @Environment(FolioSavedSeries.self) private var saved
     @State private var entries: [HCSeriesBook]
     @State private var loading = false
     @State private var failure: String?
@@ -187,7 +187,7 @@ struct FolioMobileSeriesView: View {
 
     private func macSection(_ title: String, _ books: [HCSeriesBook]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.folioDisplay(.title2))
                 .foregroundStyle(FolioTheme.ink)
                 .accessibilityAddTraits(.isHeader)
@@ -307,11 +307,11 @@ struct FolioMobileSeriesView: View {
 
 /// Saved series on Home, each opening its series page.
 struct FolioMobileSavedSeriesRow: View {
-    @State private var saved = FolioSavedSeries.shared
+    @Environment(FolioSavedSeries.self) private var saved
 
     var body: some View {
         if !saved.items.isEmpty {
-            FolioMobileRow(title: "Your series") {
+            FolioMobileRow(title: String(localized: "Your series")) {
                 ForEach(saved.items) { item in
                     NavigationLink(value: FolioMobileSeriesRoute(id: item.id, name: item.name, currentBookID: nil)) {
                         VStack(alignment: .leading, spacing: 6) {

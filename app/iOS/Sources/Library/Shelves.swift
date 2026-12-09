@@ -117,8 +117,8 @@ struct FolioMobileShelvesView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(HardcoverClient.self) private var hardcover
     @Environment(FolioMobileNavigation.self) private var navigation
-    @State private var goodreads = GoodreadsClient.shared
-    @State private var model = FolioMobileShelvesModel.shared
+    @Environment(GoodreadsClient.self) private var goodreads
+    @Environment(FolioMobileShelvesModel.self) private var model
     @State private var source = FolioMobileShelfSource.all
 
     private var loading: Bool { model.loading }

@@ -47,7 +47,7 @@ enum ReaderFont: String, CaseIterable, Codable, Identifiable {
 
     var label: String {
         switch self {
-        case .original: "Original"
+        case .original: String(localized: "Original")
         case .athelas: "Athelas"
         case .charter: "Charter"
         case .georgia: "Georgia"
@@ -102,9 +102,9 @@ enum ReaderAppearance: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .system: "Automatic"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .system: String(localized: "Automatic")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
         }
     }
     var symbol: String {

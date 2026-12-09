@@ -517,8 +517,21 @@ final class DownloadQueue {
     /// are resolved; kept as a hook so this file builds on its own in checks.
     static var networkNote: (@MainActor () -> String?)?
 
+    /// Set at app launch: true while the device has no connection. Queued books
+    /// wait instead of failing every source, and start when it comes back.
+    static var isOffline: (@MainActor () -> Bool)?
+
+    /// Starts any waiting books; the app calls it when the connection returns.
+    func resume() { startWorker() }
+
     private func startWorker() {
         guard jobs.contains(where: { $0.stage == .queued }) else { return }
+        if Self.isOffline?() == true {
+            for job in jobs where job.stage == .queued && job.statusText != Self.waitingForConnection {
+                mutate(job.id) { $0.statusText = Self.waitingForConnection }
+            }
+            return
+        }
         if !didLoadSources {
             guard bootstrap == nil else { return }
             bootstrap = Task { @MainActor [weak self] in
@@ -552,6 +565,8 @@ final class DownloadQueue {
             activeTasks[next] = task
         }
     }
+
+    private static let waitingForConnection = "Waiting for a connection…"
 
     private func finishJob(_ id: UUID) {
         activeTasks[id] = nil

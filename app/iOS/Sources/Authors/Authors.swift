@@ -24,17 +24,31 @@ struct FolioMobileRatingsRoute: Hashable {
 extension View {
     /// Every page a book can lead to, registered once per navigation stack.
     func folioDetailDestinations() -> some View {
-        self
-            .navigationDestination(for: UUID.self) { FolioMobileBookDetail(bookID: $0) }
-            .navigationDestination(for: HCBook.self) { FolioMobileBookDetail(book: $0) }
-            .navigationDestination(for: FolioMobileAuthorRoute.self) { FolioMobileAuthorView(route: $0) }
-            .navigationDestination(for: FolioMobileSeriesRoute.self) { FolioMobileSeriesView(route: $0) }
+        modifier(FolioDetailDestinations())
+    }
+}
+
+private struct FolioDetailDestinations: ViewModifier {
+    @Namespace private var zoom
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.folioZoomNamespace, zoom)
+            .navigationDestination(for: UUID.self) {
+                FolioMobileBookDetail(bookID: $0).folioZoomDestination(FolioZoom.id($0), in: zoom)
+            }
+            .navigationDestination(for: HCBook.self) {
+                FolioMobileBookDetail(book: $0).folioZoomDestination(FolioZoom.id($0), in: zoom)
+            }
+            .navigationDestination(for: FolioMobileAuthorRoute.self) { FolioMobileAuthorView(route: $0).environment(\.folioZoomNamespace, zoom) }
+            .navigationDestination(for: FolioMobileSeriesRoute.self) { FolioMobileSeriesView(route: $0).environment(\.folioZoomNamespace, zoom) }
             .navigationDestination(for: FolioMobileRatingsRoute.self) { FolioMobileRatingsView(route: $0) }
-            .navigationDestination(for: FolioMobileListRoute.self) { FolioMobileListView(route: $0) }
-            .navigationDestination(for: FolioMobileListsRoute.self) { FolioMobileListsView(route: $0) }
+            .navigationDestination(for: FolioMobileListRoute.self) { FolioMobileListView(route: $0).environment(\.folioZoomNamespace, zoom) }
+            .navigationDestination(for: FolioMobileListsRoute.self) { FolioMobileListsView(route: $0).environment(\.folioZoomNamespace, zoom) }
             .navigationDestination(for: FolioMobileTopicRoute.self) { route in
                 FolioMobileDiscoverTopicPage(topic: route.topic, initial: route.initial,
                                              filters: FolioDiscoverFilters(sort: route.sort))
+                    .environment(\.folioZoomNamespace, zoom)
             }
     }
 }
@@ -275,7 +289,7 @@ struct FolioMobileAuthorView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(HardcoverClient.self) private var hardcover
     @Environment(FolioMobileNavigation.self) private var navigation
-    @State private var follows = FolioFollowedAuthors.shared
+    @Environment(FolioFollowedAuthors.self) private var follows
     @State private var author: HCAuthor?
     /// Most-read first.
     @State private var books: [HCBook] = []
@@ -357,10 +371,11 @@ struct FolioMobileAuthorView: View {
                 }
                 if !genres.isEmpty { genreChips }
                 if !localBooks.isEmpty {
-                    FolioMobileRow(title: "In your library") {
+                    FolioMobileRow(title: String(localized: "In your library")) {
                         ForEach(localBooks) { book in
                             NavigationLink(value: book.id) {
                                 FolioMobileBookTile(book: book).frame(width: 118)
+                                    .folioZoomSource(FolioZoom.id(book.id))
                             }
                             .buttonStyle(.plain)
                             .folioBookContextMenu(book)
@@ -368,7 +383,7 @@ struct FolioMobileAuthorView: View {
                     }
                 }
                 if !books.isEmpty {
-                    FolioMobileRow(title: "Popular", seeAll: allRoute(sort: .popular, initial: books)) {
+                    FolioMobileRow(title: String(localized: "Popular"), seeAll: allRoute(sort: .popular, initial: books)) {
                         ForEach(Array(books.prefix(15))) { book in
                             FolioMobileRemoteBookTile(book: book, width: 118)
                         }
@@ -379,7 +394,7 @@ struct FolioMobileAuthorView: View {
                     Text(failure).font(.subheadline).foregroundStyle(FolioTheme.muted)
                 }
                 if newestBooks.count >= 3 {
-                    FolioMobileRow(title: "Newest", seeAll: allRoute(sort: .newest, initial: newestBooks)) {
+                    FolioMobileRow(title: String(localized: "Newest"), seeAll: allRoute(sort: .newest, initial: newestBooks)) {
                         ForEach(newestBooks) { book in
                             FolioMobileRemoteBookTile(book: book, width: 118)
                         }
@@ -387,14 +402,14 @@ struct FolioMobileAuthorView: View {
                 }
                 if !series.isEmpty { seriesSection }
                 if !highestRated.isEmpty {
-                    FolioMobileRow(title: "Highest rated", seeAll: allRoute(sort: .rated, initial: highestRated)) {
+                    FolioMobileRow(title: String(localized: "Highest rated"), seeAll: allRoute(sort: .rated, initial: highestRated)) {
                         ForEach(highestRated) { book in
                             FolioMobileRemoteBookTile(book: book, width: 118)
                         }
                     }
                 }
                 if similar.count >= 3 {
-                    FolioMobileRow(title: "More like this", seeAll: genres.first.map { FolioMobileTopicRoute.genre($0) }) {
+                    FolioMobileRow(title: String(localized: "More like this"), seeAll: genres.first.map { FolioMobileTopicRoute.genre($0) }) {
                         ForEach(similar) { book in
                             FolioMobileRemoteBookTile(book: book, width: 118)
                         }
@@ -495,7 +510,7 @@ struct FolioMobileAuthorView: View {
     /// Laid out like the real row: four fixed-width tiles in a plain HStack are wider
     /// than a phone, and that widened the whole page and pushed it off the left edge.
     private var skeletonRow: some View {
-        FolioMobileRow(title: "Popular") {
+        FolioMobileRow(title: String(localized: "Popular")) {
             ForEach(0..<4, id: \.self) { _ in FolioMobileBookSkeleton(width: 118) }
         }
         .scrollDisabled(true)
@@ -731,7 +746,7 @@ struct FolioMobileAuthorView: View {
 struct FolioMobileAuthorRows: View {
     @Environment(LibraryStore.self) private var store
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var follows = FolioFollowedAuthors.shared
+    @Environment(FolioFollowedAuthors.self) private var follows
     @State private var portraits: [String: URL] = [:]
     @State private var followedBooks: [HCBook] = []
     @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 118
@@ -772,7 +787,7 @@ struct FolioMobileAuthorRows: View {
     var body: some View {
         let authors = recommended
         if !authors.isEmpty {
-            FolioMobileRow(title: "Authors for you") {
+            FolioMobileRow(title: String(localized: "Authors for you")) {
                 ForEach(authors, id: \.key) { author in
                     NavigationLink(value: FolioMobileAuthorRoute(name: author.name, id: author.id)) {
                         VStack(spacing: 8) {
@@ -807,7 +822,7 @@ struct FolioMobileAuthorRows: View {
         let shownBooks = FolioReadBooks.shared.unread(followedBooks.isEmpty && !follows.authors.isEmpty
             ? (FolioAuthorCache.followedBooks(key: followKey)?.books ?? []) : followedBooks)
         if !shownBooks.isEmpty {
-            FolioMobileRow(title: "From authors you follow") {
+            FolioMobileRow(title: String(localized: "From authors you follow")) {
                 ForEach(shownBooks) { book in
                     FolioMobileRemoteBookTile(book: book, width: min(tileWidth, 180))
                 }

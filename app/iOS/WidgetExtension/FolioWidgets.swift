@@ -333,7 +333,6 @@ struct OpenFolioIntent: AppIntent {
 }
 
 /// iOS 18+ Control Center control to open Folio's reading library.
-@available(iOS 18.0, *)
 struct FolioControlWidget: ControlWidget {
     let kind = "app.folio.reader.widgets.control"
 

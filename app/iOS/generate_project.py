@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT / "FolioiOS.xcodeproj"
-APP_VERSION = "1.0.160"
-BUILD_VERSION = "161"
+APP_VERSION = "1.0.161"
+BUILD_VERSION = "162"
 # Every file in app/Core is shared by the iOS app, the Mac app and (WidgetShared) the widget.
 SHARED = sorted(p.stem for p in (ROOT.parent / "Core").glob("*.swift"))
 
@@ -46,11 +46,12 @@ def settings(variant, target=False, widget=False):
         "ARCHS": "arm64",
         "CLANG_ENABLE_MODULES": "YES",
         "CODE_SIGNING_ALLOWED": "NO",
-        "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
+        "IPHONEOS_DEPLOYMENT_TARGET": "26.0",
         "ONLY_ACTIVE_ARCH": "YES",
         "SDKROOT": "iphoneos",
         "SWIFT_VERSION": "5.0",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
     }
     if target:
         base.update({
@@ -67,7 +68,7 @@ def settings(variant, target=False, widget=False):
             "PRODUCT_NAME": "Folio",
             "SUPPORTS_MACCATALYST": "NO",
             "SUPPORTED_PLATFORMS": '"iphoneos iphonesimulator"',
-            "SWIFT_STRICT_CONCURRENCY": "minimal",
+            "SWIFT_STRICT_CONCURRENCY": "complete",
             "TARGETED_DEVICE_FAMILY": '"1,2"',
         })
     elif widget:
@@ -86,7 +87,7 @@ def settings(variant, target=False, widget=False):
             "SKIP_INSTALL": "YES",
             "SUPPORTS_MACCATALYST": "NO",
             "SUPPORTED_PLATFORMS": '"iphoneos iphonesimulator"',
-            "SWIFT_STRICT_CONCURRENCY": "minimal",
+            "SWIFT_STRICT_CONCURRENCY": "complete",
             "TARGETED_DEVICE_FAMILY": '"1,2"',
         })
     else:
@@ -151,6 +152,12 @@ def create():
         ("lastKnownFileType", "folder.iconcomposer.icon"),
         ("path", "../Support/AppIcon.icon"), ("sourceTree", "SOURCE_ROOT"),
     ])
+    # The app's text in English, Spanish, Catalan and French; iOS follows the
+    # iPhone's language (or the per-app language in Settings).
+    strings_ref = add("strings", "Localizable.xcstrings", "PBXFileReference", [
+        ("lastKnownFileType", "text.json.xcstrings"), ("path", "Localizable.xcstrings"),
+        ("sourceTree", '"<group>"'),
+    ])
     info_ref = add("info", "Info.plist", "PBXFileReference", [
         ("lastKnownFileType", "text.plist.xml"), ("path", "Info.plist"),
         ("sourceTree", '"<group>"'),
@@ -211,22 +218,38 @@ def create():
     asset_build = add("build.assets", "Assets.xcassets in Resources", "PBXBuildFile", [
         ("fileRef", catalog_ref),
     ])
+    strings_build = add("build.strings", "Localizable.xcstrings in Resources", "PBXBuildFile", [
+        ("fileRef", strings_ref),
+    ])
     icon_build = add("build.appicon", "AppIcon.icon in Resources", "PBXBuildFile", [
         ("fileRef", icon_ref),
     ])
-    package_ref = add("package.zipfoundation", "XCRemoteSwiftPackageReference ZIPFoundation", "XCRemoteSwiftPackageReference", [
-        ("repositoryURL", '"https://github.com/weichsel/ZIPFoundation.git"'),
-        ("requirement", '{ kind = upToNextMajorVersion; minimumVersion = 0.9.18; }'),
+    # Readium's Swift toolkit, for the Readium reader Folio is trying out. It brings
+    # Readium's ZIPFoundation fork (module ReadiumZIPFoundation), which Folio's own
+    # EPUB packaging uses too: two packages named ZIPFoundation can't share a project.
+    readium_ref = add("package.readium", "XCRemoteSwiftPackageReference swift-toolkit", "XCRemoteSwiftPackageReference", [
+        ("repositoryURL", '"https://github.com/readium/swift-toolkit.git"'),
+        ("requirement", '{ kind = upToNextMajorVersion; minimumVersion = 3.11.1; }'),
     ])
-    product_ref = add("package.product", "ZIPFoundation", "XCSwiftPackageProductDependency", [
-        ("package", package_ref), ("productName", "ZIPFoundation"),
+    zip_ref = add("package.zipfoundation", "XCRemoteSwiftPackageReference ZIPFoundation", "XCRemoteSwiftPackageReference", [
+        ("repositoryURL", '"https://github.com/readium/ZIPFoundation.git"'),
+        ("requirement", '{ kind = upToNextMajorVersion; minimumVersion = 3.0.1; }'),
     ])
-    zip_build = add("build.zip", "ZIPFoundation in Frameworks", "PBXBuildFile", [
-        ("productRef", product_ref),
-    ])
+    package_refs = [readium_ref, zip_ref]
+    product_refs = []
+    framework_builds = []
+    for name, package in [("ReadiumZIPFoundation", zip_ref), ("ReadiumShared", readium_ref),
+                          ("ReadiumStreamer", readium_ref), ("ReadiumNavigator", readium_ref)]:
+        product = add("package.product." + name, name, "XCSwiftPackageProductDependency", [
+            ("package", package), ("productName", name),
+        ])
+        product_refs.append(product)
+        framework_builds.append(add("build.product." + name, name + " in Frameworks", "PBXBuildFile", [
+            ("productRef", product),
+        ]))
     add("phase.frameworks", "Frameworks", "PBXFrameworksBuildPhase", [
         ("buildActionMask", "2147483647"),
-        ("files", arr([zip_build])),
+        ("files", arr(framework_builds)),
         ("runOnlyForDeploymentPostprocessing", "0"),
     ])
     add("phase.sources", "Sources", "PBXSourcesBuildPhase", [
@@ -236,7 +259,7 @@ def create():
     ])
     add("phase.resources", "Resources", "PBXResourcesBuildPhase", [
         ("buildActionMask", "2147483647"),
-        ("files", arr([asset_build, icon_build] + js_builds)),
+        ("files", arr([asset_build, icon_build, strings_build] + js_builds)),
         ("runOnlyForDeploymentPostprocessing", "0"),
     ])
     add("phase.widget.sources", "Widget Sources", "PBXSourcesBuildPhase", [
@@ -266,7 +289,7 @@ def create():
         ("path", "../Core"), ("sourceTree", '"<group>"'),
     ])
     add(resource_group, "Resources", "PBXGroup", [
-        ("children", arr([info_ref, app_entitlements_ref, catalog_ref, icon_ref] + js_refs)),
+        ("children", arr([info_ref, app_entitlements_ref, catalog_ref, icon_ref, strings_ref] + js_refs)),
         ("path", "Resources"), ("sourceTree", '"<group>"'),
     ])
     widget_group = "group.widget"
@@ -340,18 +363,18 @@ def create():
         ("buildRules", "()"), ("dependencies", arr([widget_dependency])),
         ("name", "Folio"), ("productName", "Folio"),
         ("productReference", app_ref), ("productType", '"com.apple.product-type.application"'),
-        ("packageProductDependencies", arr([product_ref])),
+        ("packageProductDependencies", arr(product_refs)),
     ])
     add("project", "Project object", "PBXProject", [
         ("attributes", f'{{ BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2700; TargetAttributes = {{ {uid("target")} = {{ CreatedOnToolsVersion = 27.2; }}; {uid("widget.target")} = {{ CreatedOnToolsVersion = 27.2; }}; }}; }}'),
         ("buildConfigurationList", ref("config.list.project", "Project build configuration list")),
         ("compatibilityVersion", '"Xcode 16.0"'),
         ("developmentRegion", "en"), ("hasScannedForEncodings", "0"),
-        ("knownRegions", "(en, Base)"),
+        ("knownRegions", "(en, es, ca, fr, Base)"),
         ("mainGroup", ref(root_group, "Root")),
         ("productRefGroup", ref(products_group, "Products")),
         ("projectDirPath", '""'), ("projectRoot", '""'),
-        ("packageReferences", arr([package_ref])),
+        ("packageReferences", arr(package_refs)),
         ("targets", arr([target_id, widget_target_id])),
     ])
 

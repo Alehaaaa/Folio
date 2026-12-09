@@ -5,7 +5,7 @@ var source = {
   id: "internet-archive",
   name: "Internet Archive",
   description: "Openly downloadable books from the Internet Archive, in any language. Borrow-only and DRM-protected items are left out.",
-  version: "1.0.1",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: ["https://archive.org"],
   settings: [],
@@ -68,7 +68,7 @@ var source = {
     return { title: m[1].trim(), authors: cleaned.length ? cleaned : [m[2].trim()] };
   },
 
-  search: function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
+  search: async function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
     var title = String(expectedTitle || "").split(":")[0].trim();
     var free = String(query || "").trim();
     if (!title && !free) return [];
@@ -82,7 +82,7 @@ var source = {
         .map(function (f) { return "&fl%5B%5D=" + f; }).join("")
       + "&sort%5B%5D=" + encodeURIComponent("downloads desc")
       + "&rows=" + this.pageSize + "&page=" + (Math.max(0, parseInt(page, 10) || 0) + 1) + "&output=json";
-    var r = folio.fetchJSON(url);
+    var r = await folio.fetchJSONAsync(url);
     var docs = (r && r.response && r.response.docs) || [];
     var results = [];
     for (var i = 0; i < docs.length; i++) {
@@ -115,11 +115,11 @@ var source = {
   // The item's file list names the real EPUB or PDF. A file the uploader
   // supplied wins over one the archive generated from page scans, and
   // encrypted (borrow-only) files are never used.
-  prepareDownload: function (url) {
+  prepareDownload: async function (url) {
     var m = String(url).match(/^https:\/\/archive\.org\/details\/([A-Za-z0-9._-]+)\?folio-format=(epub|pdf)$/);
     if (!m) throw new Error("Invalid Internet Archive item link.");
     var id = m[1], format = m[2];
-    var meta = folio.fetchJSON(this.host + "/metadata/" + id);
+    var meta = await folio.fetchJSONAsync(this.host + "/metadata/" + id);
     if (meta && meta.metadata && String(meta.metadata["access-restricted-item"]) === "true") {
       throw new Error("This Internet Archive item can only be borrowed.");
     }

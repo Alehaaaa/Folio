@@ -1,8 +1,10 @@
-// swiftc -swift-version 5 app/Core/WebText.swift checks/test-html-entities.swift -o /tmp/t && /tmp/t
+// Ported from checks/test-html-entities.swift; run with `swift test` in app/.
 import Foundation
+import Testing
+@testable import Folio
 
-@main struct HTMLEntitiesCheck {
-    static func main() {
+@Suite("HTML entities and page encodings") struct HTMLEntitiesTests {
+    @Test func decoding() {
         let cases: [(String, String)] = [
             ("J.K. Rowling, Adolfo Mu&amp;ntilde;oz Garc&amp;iacute;a, Alicia Dellepiane, Nieves Mart&amp;iacute;n Azofra",
              "J.K. Rowling, Adolfo Muñoz García, Alicia Dellepiane, Nieves Martín Azofra"),
@@ -17,11 +19,9 @@ import Foundation
             ("R&D", "R&D"),
             ("", ""),
         ]
-        var failed = false
         for (input, want) in cases {
             let got = input.decodingHTMLEntities
-            print(got == want ? "PASS" : "FAIL", got)
-            if got != want { failed = true; print("     wanted:", want) }
+            #expect(got == want, Comment(rawValue: "\(got)"))
         }
         // Pages decode with the character set they declare, not always UTF-8.
         let latin1 = "Adolfo Muñoz García".data(using: .isoLatin1)!
@@ -34,9 +34,7 @@ import Foundation
         ]
         for (name, data, contentType, want) in pages {
             let got = FolioWebText.string(from: data, contentType: contentType)
-            print(got == want ? "PASS" : "FAIL", "\(name): \(got)")
-            if got != want { failed = true }
+            #expect(got == want, Comment(rawValue: "\(name): \(got)"))
         }
-        exit(failed ? 1 : 0)
     }
 }

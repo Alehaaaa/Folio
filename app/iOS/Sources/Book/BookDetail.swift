@@ -17,7 +17,7 @@ struct FolioMobileBookDetail: View {
     @Environment(FolioMobileNavigation.self) private var navigation
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
-    @State private var downloads = DownloadQueue.shared
+    @Environment(DownloadQueue.self) private var downloads
     @State private var selectedVersionID: UUID?
     @State private var managingVersions = false
     @State private var editingVersion: LocalBook?
@@ -59,9 +59,8 @@ struct FolioMobileBookDetail: View {
     @State private var editingMetadata = false
     @State private var fixingMetadata = false
     @State private var editingRemote = false
-    @State private var inspectingCover = false
-    @State private var overrides = FolioBookOverrides.shared
-    @State private var ratings = FolioMyRatings.shared
+    @Environment(FolioBookOverrides.self) private var overrides
+    @Environment(FolioMyRatings.self) private var ratings
     @State private var choosingHardcover = false
     @State private var choosingSource = false
     @State private var deletingLocal = false
@@ -1226,7 +1225,7 @@ struct FolioMobileBookDetail: View {
     /// A label on the left and its value beside it, wrapping under itself.
     private func detailRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .foregroundStyle(FolioTheme.muted)
                 .frame(width: 104, alignment: .leading)
             value()
@@ -1544,7 +1543,7 @@ struct FolioMobileBookDetail: View {
             }
         }
         if !alike.isEmpty {
-            FolioMobileRow(title: "More like this") {
+            FolioMobileRow(title: String(localized: "More like this")) {
                 ForEach(Array(alike)) { book in
                     FolioMobileRemoteBookTile(book: book, width: 118)
                 }

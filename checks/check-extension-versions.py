@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Verify the hosted extension manifest matches the checked-in scripts."""
+"""Verify the hosted extension manifest matches the checked-in scripts.
+
+versions-v2.json is the manifest Folio 1.0.161 and later read: their sources
+use the promise API (folio.fetchTextAsync...). versions.json is frozen for
+older Folio builds, which lack that API; the scripts it names have changed
+since, so their checksum test refuses them and they keep their own copies."""
 
 import hashlib
 import json
@@ -9,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSIONS = ROOT / "extensions"
-manifest = json.loads((EXTENSIONS / "versions.json").read_text())
+manifest = json.loads((EXTENSIONS / "versions-v2.json").read_text())
 entries = {entry["id"]: entry for entry in manifest["extensions"]}
 
 scripts = list(sorted(EXTENSIONS.glob("*.js")))
@@ -25,4 +30,4 @@ for script in scripts:
     assert entry["url"].endswith("/extensions/" + script.name), \
         f"{extension_id}: URL does not point to {script.name}"
 
-print(f"PASS: versions.json matches {len(scripts)} extension scripts")
+print(f"PASS: versions-v2.json matches {len(scripts)} extension scripts")

@@ -24,7 +24,7 @@ enum FolioHighlights {
 /// A passage from the reader's own highlights, changing daily, as in Kindle's Daily Review.
 struct FolioMobileHighlightOfTheDay: View {
     @Environment(LibraryStore.self) private var store
-    @State private var annotations = ReadingAnnotationsStore.shared
+    @Environment(ReadingAnnotationsStore.self) private var annotations
 
     var body: some View {
         if let passage = FolioHighlights.ofTheDay(annotations, library: store),
@@ -64,7 +64,7 @@ struct FolioMobileHighlightOfTheDay: View {
 struct FolioMobileHighlightsView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(FolioMobileNavigation.self) private var navigation
-    @State private var annotations = ReadingAnnotationsStore.shared
+    @Environment(ReadingAnnotationsStore.self) private var annotations
     @State private var search = ""
 
     private struct BookGroup: Identifiable {

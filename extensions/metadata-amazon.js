@@ -8,7 +8,7 @@ var source = {
   kind: "metadata",
   name: "Amazon",
   description: "Full records from the Amazon store for the book's language: description, publisher, pages, ISBN, genres and large covers.",
-  version: "1.0.2",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: ["https://www.amazon.com", "https://www.amazon.es", "https://www.amazon.fr", "https://www.amazon.de",
                  "https://www.amazon.it", "https://www.amazon.nl", "https://www.amazon.com.br", "https://www.amazon.co.jp",
@@ -50,9 +50,9 @@ var source = {
     };
   },
 
-  get: function (url, language) {
+  get: async function (url, language) {
     try {
-      var html = folio.fetchWith(url, JSON.stringify({ headers: this.headers(language) }));
+      var html = await folio.fetchWithAsync(url, JSON.stringify({ headers: this.headers(language) }));
       if (!html || /captcha|api-services-support@amazon/i.test(html.slice(0, 20000))) {
         folio.log("Amazon asked for a check at " + url);
         return null;
@@ -129,8 +129,8 @@ var source = {
     return out;
   },
 
-  product: function (host, asin, language) {
-    var html = this.get("https://" + host + "/dp/" + asin, language);
+  product: async function (host, asin, language) {
+    var html = await this.get("https://" + host + "/dp/" + asin, language);
     if (!html) return null;
     var title = (html.match(/<span id="productTitle"[^>]*>([\s\S]*?)<\/span>/) || [])[1];
     if (!title) return null;
@@ -187,11 +187,11 @@ var source = {
     };
   },
 
-  metadata: function (book) {
+  metadata: async function (book) {
     var host = this.hosts[book.language] || "www.amazon.com";
     var author = String(book.author || "").split(/,|&/)[0].trim();
     var query = book.isbn || (String(book.title || "").split(/[:(]/)[0] + " " + author);
-    var html = this.get("https://" + host + "/s?i=stripbooks&k=" + encodeURIComponent(query), book.language);
+    var html = await this.get("https://" + host + "/s?i=stripbooks&k=" + encodeURIComponent(query), book.language);
     if (!html) return [];
     var wanted = this.words(String(book.title || "").split(/[:(]/)[0]);
     var self = this;
@@ -202,11 +202,8 @@ var source = {
       var alt = (results[i + 1].match(/<img[^>]*class="s-image"[^>]*alt="([^"]*)"/) || [])[1];
       if (asin && asins.indexOf(asin) < 0 && (book.isbn || self.matches(wanted, self.text(alt)))) asins.push(asin);
     }
-    var out = [];
-    asins.forEach(function (asin) {
-      var record = self.product(host, asin, book.language);
-      if (record) out.push(record);
-    });
-    return out;
+    // Both product pages at once.
+    var records = await Promise.all(asins.map(function (asin) { return self.product(host, asin, book.language); }));
+    return records.filter(Boolean);
   }
 };

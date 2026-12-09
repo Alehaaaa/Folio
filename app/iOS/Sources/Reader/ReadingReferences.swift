@@ -122,7 +122,7 @@ struct FolioMobileTranslationView: View {
                         Text(translated).textSelection(.enabled)
                     }
                     if !translated.isEmpty {
-                        FolioGlassButton(title: "Copy Translation", systemImage: "doc.on.doc") {
+                        FolioGlassButton(title: String(localized: "Copy Translation"), systemImage: "doc.on.doc") {
                             UIPasteboard.general.string = translated
                         }
                     }

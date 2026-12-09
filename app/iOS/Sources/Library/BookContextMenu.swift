@@ -301,7 +301,7 @@ private struct FolioMobileRemoteBookContextMenu: ViewModifier {
     @Environment(LibraryStore.self) private var library
     @Environment(HardcoverClient.self) private var hardcover
     @Environment(FolioMobileNavigation.self) private var navigation
-    @State private var nook = FolioNookStore.shared
+    @Environment(FolioNookStore.self) private var nook
 
     private var local: LocalBook? {
         FolioBookOverrides.shared.libraryCopy(of: book)

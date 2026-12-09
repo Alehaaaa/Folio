@@ -25,6 +25,10 @@
 			isa = PBXBuildFile;
 			fileRef = F9811D705C8D9658FCBA6E92 /* RootView.swift */;
 		};
+		32FE68A2F302F3599C38FFD1 /* Stores.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = D12C47263BD1B9C1522C87EA /* Stores.swift */;
+		};
 		8AF602E8E658FF30F2F40BA4 /* SystemIntegration.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 66A9D077685D444455116220 /* SystemIntegration.swift */;
@@ -92,6 +96,10 @@
 		04002B3DF4C9F411937A169D /* DiscoveryComponents.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 69C47328B81F37076EF7616D /* DiscoveryComponents.swift */;
+		};
+		F292F5204E42D67CA2CA1581 /* BackgroundDownloads.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = CB84DB900B6498657739AB16 /* BackgroundDownloads.swift */;
 		};
 		BEFC741FDECEA45A268FFAD9 /* DownloadsView.swift in Sources */ = {
 			isa = PBXBuildFile;
@@ -185,6 +193,14 @@
 			isa = PBXBuildFile;
 			fileRef = F7357FD203DCF6C664AB1B60 /* ReadingReferences.swift */;
 		};
+		C8468A3D411A3D3A046DC3B5 /* ReadiumReader.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 81775275E8C17B2F668A3004 /* ReadiumReader.swift */;
+		};
+		49CDA349739A877FCCCA0B16 /* Recap.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 5846D07528120A16D996F406 /* Recap.swift */;
+		};
 		353668C263F8B73EC5F9B6C6 /* Readability.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 2A504B95AC59B48868132330 /* Readability.swift */;
@@ -240,6 +256,10 @@
 		2AB2E1A54D9E723AAB40D15C /* Theme.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 434F9249865726C2D5E72951 /* Theme.swift */;
+		};
+		6DDEA4CDFC0BB5432C098DE6 /* ZoomTransition.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = C4E7D58F3F430A0BCD0924AD /* ZoomTransition.swift */;
 		};
 		00607702A2A7102871FFCCB6 /* AutomaticEPUBChoice.swift in Sources */ = {
 			isa = PBXBuildFile;
@@ -336,6 +356,10 @@
 		680B33B3446E245CB065FCDE /* Names.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 78D1479071751C234BFBAECC /* Names.swift */;
+		};
+		216F6643686E01E73F3D8D71 /* NetworkStatus.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 34CDBF38B810B3BBF50894AD /* NetworkStatus.swift */;
 		};
 		1955DE0D753BA4A84F5BE7D3 /* OpenLibrary.swift in Sources */ = {
 			isa = PBXBuildFile;
@@ -438,13 +462,29 @@
 			isa = PBXBuildFile;
 			fileRef = B8EFBDBDBB9EC0C1E407D3C7 /* Assets.xcassets */;
 		};
+		F34831DDED4DD2EE028188A6 /* Localizable.xcstrings in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 01EA5DD3588BBBA96AF376DC /* Localizable.xcstrings */;
+		};
 		8F94B888BA64A04E9585A358 /* AppIcon.icon in Resources */ = {
 			isa = PBXBuildFile;
 			fileRef = 6778651345AB6133454A2513 /* AppIcon.icon */;
 		};
-		E3B9423679CC7944C7C80A63 /* ZIPFoundation in Frameworks */ = {
+		0DD02F544DB41038F9C6A57F /* ReadiumZIPFoundation in Frameworks */ = {
 			isa = PBXBuildFile;
-			productRef = 5D017AD0958347650D89D72B /* ZIPFoundation */;
+			productRef = 8BA1B5D368CDA4547859E412 /* ReadiumZIPFoundation */;
+		};
+		F8FFFCA83D3E4564843882DA /* ReadiumShared in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = BD55FDA3C72D750F9B94A0F9 /* ReadiumShared */;
+		};
+		830DC4CEF39FA0B03A31AA83 /* ReadiumStreamer in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = AE4E9CC30F497C3C58EDB985 /* ReadiumStreamer */;
+		};
+		640D8EC3A1D3269F5F8E8690 /* ReadiumNavigator in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = E4445AF7521BAD25C23E2EB3 /* ReadiumNavigator */;
 		};
 /* End PBXBuildFile section */
 /* Begin PBXContainerItemProxy section */
@@ -498,6 +538,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "App/RootView.swift";
+			sourceTree = "<group>";
+		};
+		D12C47263BD1B9C1522C87EA /* Stores.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "App/Stores.swift";
 			sourceTree = "<group>";
 		};
 		66A9D077685D444455116220 /* SystemIntegration.swift */ = {
@@ -600,6 +646,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "Discover/DiscoveryComponents.swift";
+			sourceTree = "<group>";
+		};
+		CB84DB900B6498657739AB16 /* BackgroundDownloads.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Downloads/BackgroundDownloads.swift";
 			sourceTree = "<group>";
 		};
 		7966D6E24918599539953B29 /* DownloadsView.swift */ = {
@@ -740,6 +792,18 @@
 			path = "Reader/ReadingReferences.swift";
 			sourceTree = "<group>";
 		};
+		81775275E8C17B2F668A3004 /* ReadiumReader.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Reader/ReadiumReader.swift";
+			sourceTree = "<group>";
+		};
+		5846D07528120A16D996F406 /* Recap.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Reader/Recap.swift";
+			sourceTree = "<group>";
+		};
 		2A504B95AC59B48868132330 /* Readability.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -822,6 +886,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "Theme/Theme.swift";
+			sourceTree = "<group>";
+		};
+		C4E7D58F3F430A0BCD0924AD /* ZoomTransition.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Theme/ZoomTransition.swift";
 			sourceTree = "<group>";
 		};
 		7DEAC109FE807F9DFAB69282 /* AutomaticEPUBChoice.swift */ = {
@@ -968,6 +1038,12 @@
 			path = Names.swift;
 			sourceTree = "<group>";
 		};
+		34CDBF38B810B3BBF50894AD /* NetworkStatus.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = NetworkStatus.swift;
+			sourceTree = "<group>";
+		};
 		1A2C4AFA1C95F5C330B71BEB /* OpenLibrary.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1039,6 +1115,12 @@
 			lastKnownFileType = folder.iconcomposer.icon;
 			path = ../Support/AppIcon.icon;
 			sourceTree = SOURCE_ROOT;
+		};
+		01EA5DD3588BBBA96AF376DC /* Localizable.xcstrings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json.xcstrings;
+			path = Localizable.xcstrings;
+			sourceTree = "<group>";
 		};
 		D17D6ADCF0E94C06AC696871 /* Info.plist */ = {
 			isa = PBXFileReference;
@@ -1167,7 +1249,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E3B9423679CC7944C7C80A63 /* ZIPFoundation in Frameworks */,
+				0DD02F544DB41038F9C6A57F /* ReadiumZIPFoundation in Frameworks */,
+				F8FFFCA83D3E4564843882DA /* ReadiumShared in Frameworks */,
+				830DC4CEF39FA0B03A31AA83 /* ReadiumStreamer in Frameworks */,
+				640D8EC3A1D3269F5F8E8690 /* ReadiumNavigator in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1187,6 +1272,7 @@
 				AC48F6CF7B9146724F2FCDBE /* FolioiOSApp.swift */,
 				EFB21B86EAF787EA99B13DBB /* Onboarding.swift */,
 				F9811D705C8D9658FCBA6E92 /* RootView.swift */,
+				D12C47263BD1B9C1522C87EA /* Stores.swift */,
 				66A9D077685D444455116220 /* SystemIntegration.swift */,
 				221079180292496D7A20C361 /* Updates.swift */,
 				7382E2084AEEB2D8DC5A61AB /* XMLCompat.swift */,
@@ -1204,6 +1290,7 @@
 				7B39FCF7E473931B4BEA3B2D /* DiscoverFeed.swift */,
 				B2218680A04450EB88030BB3 /* DiscoverView.swift */,
 				69C47328B81F37076EF7616D /* DiscoveryComponents.swift */,
+				CB84DB900B6498657739AB16 /* BackgroundDownloads.swift */,
 				7966D6E24918599539953B29 /* DownloadsView.swift */,
 				EDD0C77199B7CA8D3C1A3B2B /* FindSourceView.swift */,
 				DE0956DC807679233AE53036 /* SourcesView.swift */,
@@ -1227,6 +1314,8 @@
 				E35F4353E707F1DDD6D3959B /* ReaderEngine.swift */,
 				1A3D57DD7DC1A33C07A37B0C /* ReaderView.swift */,
 				F7357FD203DCF6C664AB1B60 /* ReadingReferences.swift */,
+				81775275E8C17B2F668A3004 /* ReadiumReader.swift */,
+				5846D07528120A16D996F406 /* Recap.swift */,
 				2A504B95AC59B48868132330 /* Readability.swift */,
 				9DE35292E737A3199CAEBE32 /* SettingsPages.swift */,
 				2ADD2C37C94CF5464F2FAD04 /* SettingsView.swift */,
@@ -1241,6 +1330,7 @@
 				AFC32C8787423C83888CCD73 /* Rows.swift */,
 				97077909ADF8A9809A7F4533 /* TabHeader.swift */,
 				434F9249865726C2D5E72951 /* Theme.swift */,
+				C4E7D58F3F430A0BCD0924AD /* ZoomTransition.swift */,
 			);
 			name = "iOS Sources";
 			path = Sources;
@@ -1273,6 +1363,7 @@
 				5D17CE3AB9A94EC09E4D0258 /* LibraryStore.swift */,
 				ACA97979836D1FEACFC63AC7 /* Models.swift */,
 				78D1479071751C234BFBAECC /* Names.swift */,
+				34CDBF38B810B3BBF50894AD /* NetworkStatus.swift */,
 				1A2C4AFA1C95F5C330B71BEB /* OpenLibrary.swift */,
 				DA025035DFBEA50B45EF9A00 /* ReaderPrefs.swift */,
 				23D1E7212746E2C779306CBC /* ReaderScript.swift */,
@@ -1295,6 +1386,7 @@
 				154A59571B617E48F85C2376 /* Folio.entitlements */,
 				B8EFBDBDBB9EC0C1E407D3C7 /* Assets.xcassets */,
 				6778651345AB6133454A2513 /* AppIcon.icon */,
+				01EA5DD3588BBBA96AF376DC /* Localizable.xcstrings */,
 				10901585E27CFD8A7E369F06 /* annas-archive.js */,
 				9B2898D961D52E5264B1473F /* internet-archive.js */,
 				9074C01D6251E5916042DF30 /* lectulandia.js */,
@@ -1374,7 +1466,10 @@
 			productReference = EA5F0289F8499810961828F1 /* Folio.app */;
 			productType = "com.apple.product-type.application";
 			packageProductDependencies = (
-				5D017AD0958347650D89D72B /* ZIPFoundation */,
+				8BA1B5D368CDA4547859E412 /* ReadiumZIPFoundation */,
+				BD55FDA3C72D750F9B94A0F9 /* ReadiumShared */,
+				AE4E9CC30F497C3C58EDB985 /* ReadiumStreamer */,
+				E4445AF7521BAD25C23E2EB3 /* ReadiumNavigator */,
 			);
 		};
 /* End PBXNativeTarget section */
@@ -1386,12 +1481,13 @@
 			compatibilityVersion = "Xcode 16.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
+			knownRegions = (en, es, ca, fr, Base);
 			mainGroup = 278F2E6C4F836CA6DE30D455 /* Root */;
 			productRefGroup = 623B6A787B4EA8E7695BFB37 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			packageReferences = (
+				B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */,
 				1828B0070DF55B9EEB358B5C /* XCRemoteSwiftPackageReference ZIPFoundation */,
 			);
 			targets = (
@@ -1407,6 +1503,7 @@
 			files = (
 				5D8BF5D3F9096ED36BAE143D /* Assets.xcassets in Resources */,
 				8F94B888BA64A04E9585A358 /* AppIcon.icon in Resources */,
+				F34831DDED4DD2EE028188A6 /* Localizable.xcstrings in Resources */,
 				53DA4515D517C2F6D84EC2D4 /* annas-archive.js in Resources */,
 				EE49BC53C9546D82CCE14D72 /* internet-archive.js in Resources */,
 				9CC972EA6D5E46F80920917B /* lectulandia.js in Resources */,
@@ -1432,6 +1529,7 @@
 				876F457275378DEEB95381B5 /* FolioiOSApp.swift in Sources */,
 				CE2D3FD6BA967757F08240BF /* Onboarding.swift in Sources */,
 				D31B94BABBABAD19BFFB95D3 /* RootView.swift in Sources */,
+				32FE68A2F302F3599C38FFD1 /* Stores.swift in Sources */,
 				8AF602E8E658FF30F2F40BA4 /* SystemIntegration.swift in Sources */,
 				00FE8BF0AB461922F992F05B /* Updates.swift in Sources */,
 				DEA24F2D321893074EAC400F /* XMLCompat.swift in Sources */,
@@ -1449,6 +1547,7 @@
 				6F4281A2FBD6DF9D76C533A7 /* DiscoverFeed.swift in Sources */,
 				9AD79D44EDA703B7C09ED3CD /* DiscoverView.swift in Sources */,
 				04002B3DF4C9F411937A169D /* DiscoveryComponents.swift in Sources */,
+				F292F5204E42D67CA2CA1581 /* BackgroundDownloads.swift in Sources */,
 				BEFC741FDECEA45A268FFAD9 /* DownloadsView.swift in Sources */,
 				B20ABE2BFEF5C1035498E6A7 /* FindSourceView.swift in Sources */,
 				7EC697B1CB6DC9D172FE3BD4 /* SourcesView.swift in Sources */,
@@ -1472,6 +1571,8 @@
 				BEF89D1B6EBA744902460FE9 /* ReaderEngine.swift in Sources */,
 				9A0968DCE381E6C13E3F5FD4 /* ReaderView.swift in Sources */,
 				D5FE317A0068C762FD5657B3 /* ReadingReferences.swift in Sources */,
+				C8468A3D411A3D3A046DC3B5 /* ReadiumReader.swift in Sources */,
+				49CDA349739A877FCCCA0B16 /* Recap.swift in Sources */,
 				353668C263F8B73EC5F9B6C6 /* Readability.swift in Sources */,
 				1A3F1EC4342502EDA3EBAA13 /* SettingsPages.swift in Sources */,
 				BB6D8A5B27B4C8BF0F3759CA /* SettingsView.swift in Sources */,
@@ -1486,6 +1587,7 @@
 				09B8F2BD1E3ABCB968185D4E /* Rows.swift in Sources */,
 				12860D0B2DE14644F01C19D8 /* TabHeader.swift in Sources */,
 				2AB2E1A54D9E723AAB40D15C /* Theme.swift in Sources */,
+				6DDEA4CDFC0BB5432C098DE6 /* ZoomTransition.swift in Sources */,
 				00607702A2A7102871FFCCB6 /* AutomaticEPUBChoice.swift in Sources */,
 				6C774D99808ABAA6FBB4B3ED /* BookAutoMatch.swift in Sources */,
 				AA94AF26D4841C3B08B0B985 /* CloudSync.swift in Sources */,
@@ -1510,6 +1612,7 @@
 				7A48D3240FAC029464E4D5A9 /* LibraryStore.swift in Sources */,
 				EE88EA6A985C9EEFEE8B228D /* Models.swift in Sources */,
 				680B33B3446E245CB065FCDE /* Names.swift in Sources */,
+				216F6643686E01E73F3D8D71 /* NetworkStatus.swift in Sources */,
 				1955DE0D753BA4A84F5BE7D3 /* OpenLibrary.swift in Sources */,
 				CCC9DE81403B4669E2CC014D /* ReaderPrefs.swift in Sources */,
 				29B6F2DD1DCB21E56CFC79A3 /* ReaderScript.swift in Sources */,
@@ -1548,25 +1651,26 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios;
 				PRODUCT_NAME = Folio;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -1580,25 +1684,26 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios;
 				PRODUCT_NAME = Folio;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
@@ -1612,11 +1717,12 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
@@ -1632,11 +1738,12 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
@@ -1652,26 +1759,27 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WidgetExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios.widgets;
 				PRODUCT_MODULE_NAME = FolioWidgets;
 				PRODUCT_NAME = FolioWidgets;
 				SKIP_INSTALL = YES;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -1685,26 +1793,27 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WidgetExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios.widgets;
 				PRODUCT_MODULE_NAME = FolioWidgets;
 				PRODUCT_NAME = FolioWidgets;
 				SKIP_INSTALL = YES;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
@@ -1742,17 +1851,37 @@
 		};
 /* End XCConfigurationList section */
 /* Begin XCRemoteSwiftPackageReference section */
+		B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/readium/swift-toolkit.git";
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 3.11.1; };
+		};
 		1828B0070DF55B9EEB358B5C /* XCRemoteSwiftPackageReference ZIPFoundation */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
-			requirement = { kind = upToNextMajorVersion; minimumVersion = 0.9.18; };
+			repositoryURL = "https://github.com/readium/ZIPFoundation.git";
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 3.0.1; };
 		};
 /* End XCRemoteSwiftPackageReference section */
 /* Begin XCSwiftPackageProductDependency section */
-		5D017AD0958347650D89D72B /* ZIPFoundation */ = {
+		8BA1B5D368CDA4547859E412 /* ReadiumZIPFoundation */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 1828B0070DF55B9EEB358B5C /* XCRemoteSwiftPackageReference ZIPFoundation */;
-			productName = ZIPFoundation;
+			productName = ReadiumZIPFoundation;
+		};
+		BD55FDA3C72D750F9B94A0F9 /* ReadiumShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */;
+			productName = ReadiumShared;
+		};
+		AE4E9CC30F497C3C58EDB985 /* ReadiumStreamer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */;
+			productName = ReadiumStreamer;
+		};
+		E4445AF7521BAD25C23E2EB3 /* ReadiumNavigator */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */;
+			productName = ReadiumNavigator;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

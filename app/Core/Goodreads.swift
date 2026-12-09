@@ -126,10 +126,10 @@ enum GRShelf: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .currentlyReading: "Currently Reading"
-        case .read: "Read"
-        case .wantToRead: "Want to Read"
-        case .dnf: "Did Not Finish"
+        case .currentlyReading: String(localized: "Currently Reading")
+        case .read: String(localized: "Read")
+        case .wantToRead: String(localized: "Want to Read")
+        case .dnf: String(localized: "Did Not Finish")
         }
     }
 

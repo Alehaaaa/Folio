@@ -250,7 +250,7 @@ struct FolioMobileReadingActivity: View {
                     .font(.system(.headline, design: .serif))
                     .foregroundStyle(FolioTheme.ink)
                     .monospacedDigit()
-                Text(label)
+                Text(LocalizedStringKey(label))
                     .font(.caption)
                     .foregroundStyle(FolioTheme.muted)
             }
@@ -266,7 +266,7 @@ struct FolioMobileReadingActivity: View {
         }
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                heading("This Week")
+                heading(String(localized: "This Week"))
                 Spacer()
                 Text(selected.map { "\($0.date.formatted(.dateTime.weekday(.wide))): \(Int($0.minutes.rounded())) min" }
                      ?? "\(Int(days.map(\.minutes).reduce(0, +).rounded())) min")
@@ -333,6 +333,7 @@ struct FolioMobileReadingActivity: View {
                                     .frame(width: 70, height: 100)
                                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                     .shadow(color: .black.opacity(0.12), radius: 4, x: 1, y: 3)
+                                    .folioZoomSource(FolioZoom.id(book.id))
                             }
                             .buttonStyle(.plain)
                             .folioBookContextMenu(book)
@@ -375,7 +376,7 @@ struct FolioMobileReadingActivity: View {
 
     private var goals: some View {
         VStack(alignment: .leading, spacing: 10) {
-            heading("Goals")
+            heading(String(localized: "Goals"))
             VStack(spacing: 0) {
                 Stepper("Daily: \(store.data.goals.dailyMinutes) min", value: Binding(
                     get: { store.data.goals.dailyMinutes },
@@ -397,7 +398,7 @@ struct FolioMobileReadingActivity: View {
     // MARK: Pieces
 
     private func heading(_ text: String) -> some View {
-        Text(text)
+        Text(LocalizedStringKey(text))
             .font(.folioDisplay(.title2))
             .foregroundStyle(FolioTheme.ink)
             .accessibilityAddTraits(.isHeader)
@@ -409,7 +410,7 @@ struct FolioMobileReadingActivity: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(FolioTheme.ink)
                 .monospacedDigit()
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .font(.caption)
                 .foregroundStyle(FolioTheme.muted)
         }

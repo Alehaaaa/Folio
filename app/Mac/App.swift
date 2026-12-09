@@ -143,13 +143,14 @@ struct FolioApp: App {
         FolioLog.start()
         FolioEncryptedDNS.shared.start()
         DownloadQueue.networkNote = { FolioEncryptedDNS.shared.logNote }
+        FolioNetworkStatus.install()
         FolioShelfSync.install()
     }
 
     var body: some Scene {
         WindowGroup("Folio", id: "main") {
             FolioMacRootView()
-                .folioCoverPeekHost()
+                .folioStores()
                 .tint(FolioTheme.accent)
                 .environment(store)
                 .environment(hc)
@@ -185,6 +186,7 @@ struct FolioApp: App {
             if let id {
                 ReaderWindow(bookID: id)
                     .folioSyncReader(id)
+                    .folioStores()
                     .environment(store)
                     .environment(hc)
                     .environment(gr)

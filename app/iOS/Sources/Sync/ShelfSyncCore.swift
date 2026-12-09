@@ -353,7 +353,7 @@ final class FableProvider: ShelfProvider {
         request.setValue("JWT \(s.idToken)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await http.session.data(for: request)
         let profile = (try? JSONDecoder().decode(JSON.self, from: data)) ?? .null
-        guard let id = profile["id"].string else { throw ShelfError(message: "Fable didn't return your profile.") }
+        guard let id = profile["id"].string else { throw ShelfError(message: String(localized: "Fable didn't return your profile.")) }
         account.userID = id
         if let name = profile["display_name"].string ?? profile["username"].string { account.name = name }
         return account
@@ -518,7 +518,7 @@ final class PageboundProvider: ShelfProvider {
     }
 
     private func book(_ link: ShelfLink) async throws -> JSON {
-        guard let uuid = link.extra else { throw ShelfError(message: "Relink this book on Pagebound.") }
+        guard let uuid = link.extra else { throw ShelfError(message: String(localized: "Relink this book on Pagebound.")) }
         let r = try await call("/api/v1/books/\(ShelfHTTP.escape(uuid))")
         guard r.code == 200 else { throw ShelfError(message: "Couldn't read the book on Pagebound (HTTP \(r.code)).") }
         return r.json["book"]
@@ -588,7 +588,7 @@ final class PageboundProvider: ShelfProvider {
         let ub = b["user_book"]
         guard let readID = reading["id"].int,
               let userBookID = reading["user_book_id"].int ?? ub["id"].int else {
-            throw ShelfError(message: "Pagebound has no reading session for this book.")
+            throw ShelfError(message: String(localized: "Pagebound has no reading session for this book."))
         }
         let total = ub["total_page_count"].int ?? reading["total_page_count"].int ?? b["page_count"].int ?? link.pages
         let page = total.map { Int((Double(percent) / 100 * Double($0)).rounded()) }
@@ -634,7 +634,7 @@ final class StoryGraphProvider: ShelfProvider {
 
     private func check(_ r: ShelfHTTP.Reply) throws {
         if r.code == 401 || (r.url?.path.hasPrefix("/users/sign_in") ?? false) { throw ShelfError.signedOut(service) }
-        if r.code == 403 { throw ShelfError(message: "StoryGraph blocked the request. Try again later, or sign in again.") }
+        if r.code == 403 { throw ShelfError(message: String(localized: "StoryGraph blocked the request. Try again later, or sign in again.")) }
         persist()
     }
 
@@ -730,7 +730,7 @@ final class GoodreadsShelfProvider: ShelfProvider {
     private func check(_ r: ShelfHTTP.Reply) throws {
         let path = r.url?.path ?? ""
         if r.code == 401 || path.contains("/user/sign_in") || path.hasPrefix("/ap/") { throw ShelfError.signedOut(service) }
-        if r.code == 202 || r.code == 405 { throw ShelfError(message: "Goodreads asked for a browser check. Sign in again to refresh it.") }
+        if r.code == 202 || r.code == 405 { throw ShelfError(message: String(localized: "Goodreads asked for a browser check. Sign in again to refresh it.")) }
         let fresh = http.cookies(matching: "goodreads.com")
         if !fresh.isEmpty, Set(fresh) != Set(account.cookies ?? []) {
             account.cookies = fresh
@@ -892,7 +892,7 @@ final class LibraryThingProvider: ShelfProvider {
         let r = try await http.send(URL(string: base + path)!, method: method ?? (form == nil ? "GET" : "POST"), headers: [
             "User-Agent": agent, "Accept": "*/*", "X-Requested-With": "XMLHttpRequest", "Accept-Language": "en",
         ], form: form)
-        if r.code == 403 { throw ShelfError(message: "LibraryThing's browser check blocked the request. Try again later.") }
+        if r.code == 403 { throw ShelfError(message: String(localized: "LibraryThing's browser check blocked the request. Try again later.")) }
         if r.code == 401 || r.url?.path.contains("signup") == true || r.text.range(of: #"LibraryThing\.is_signed_in\s*=\s*0"#, options: .regularExpression) != nil {
             throw ShelfError.signedOut(service)
         }
@@ -945,7 +945,7 @@ final class LibraryThingProvider: ShelfProvider {
             ("workcode", work), ("forceLT2", "1"), ("is_lightbox_request", "1"), ("is_ajax", "1"),
         ])
         guard let key = ShelfHTML.input("memcache_key", in: open.text), !key.isEmpty else {
-            throw ShelfError(message: "LibraryThing's add form couldn't be read.")
+            throw ShelfError(message: String(localized: "LibraryThing's add form couldn't be read."))
         }
         let best = try await request("/ajax_addbooks_express_show_bestwork.php?memcache_key=\(ShelfHTTP.escape(key))&workcode=\(work)&show_media_source=0", form: [
             ("fancy_type[#abx_data_info]", "full"), ("forceLT2", "1"), ("is_ajax", "1"),
@@ -959,11 +959,11 @@ final class LibraryThingProvider: ShelfProvider {
         ])
         let added = try await request("/action_addbooks_express_add_book.php?\(query)", form: [("forceLT2", "1"), ("is_ajax", "1")])
         guard added.code == 200, ShelfHTML.text(added.text).hasPrefix("Added") else {
-            throw ShelfError(message: "LibraryThing couldn't add the book to your library.")
+            throw ShelfError(message: String(localized: "LibraryThing couldn't add the book to your library."))
         }
         let recent = try await request("/response_list_lt2.php", form: [("fragment", "1"), ("limit", "5"), ("forceLT2", "1"), ("is_ajax", "1")])
         guard let copy = copy(in: recent.text, work: work) else {
-            throw ShelfError(message: "The book was added, but LibraryThing didn't list it yet.")
+            throw ShelfError(message: String(localized: "The book was added, but LibraryThing didn't list it yet."))
         }
         return copy
     }

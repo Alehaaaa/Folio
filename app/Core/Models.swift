@@ -11,11 +11,11 @@ enum BookFormat: String, Codable, CaseIterable {
         switch self {
         case .epub: "EPUB"
         case .pdf: "PDF"
-        case .text: "Text"
+        case .text: String(localized: "Text")
         case .markdown: "Markdown"
-        case .html: "Web page"
-        case .rtf: "Rich text"
-        case .comic: "Comic"
+        case .html: String(localized: "Web page")
+        case .rtf: String(localized: "Rich text")
+        case .comic: String(localized: "Comic")
         }
     }
 
@@ -67,10 +67,10 @@ enum ReadingStatus: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .none: "No Status"
-        case .wantToRead: "Want to Read"
-        case .reading: "Reading"
-        case .finished: "Finished"
+        case .none: String(localized: "No Status")
+        case .wantToRead: String(localized: "Want to Read")
+        case .reading: String(localized: "Reading")
+        case .finished: String(localized: "Finished")
         }
     }
 
@@ -257,13 +257,13 @@ enum LibraryFilter: String, CaseIterable, Hashable, Identifiable {
 
     var label: String {
         switch self {
-        case .all: "All"
-        case .wantToRead: "Want to Read"
-        case .reading: "Reading Now"
-        case .finished: "Finished"
-        case .books: "Books"
-        case .pdfs: "PDFs"
-        case .documents: "Documents & Comics"
+        case .all: String(localized: "All")
+        case .wantToRead: String(localized: "Want to Read")
+        case .reading: String(localized: "Reading Now")
+        case .finished: String(localized: "Finished")
+        case .books: String(localized: "Books")
+        case .pdfs: String(localized: "PDFs")
+        case .documents: String(localized: "Documents & Comics")
         }
     }
 

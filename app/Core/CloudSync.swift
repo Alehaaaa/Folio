@@ -271,7 +271,8 @@ final class FolioCloudSync {
     // MARK: One round
 
     func syncNow() async {
-        guard isEnabled, !syncing else { return }
+        // Offline, a round could only fail; the connection coming back starts one.
+        guard isEnabled, !syncing, FolioNetworkStatus.shared.isOnline else { return }
         syncing = true
         defer { syncing = false }
         let store = LibraryStore.shared

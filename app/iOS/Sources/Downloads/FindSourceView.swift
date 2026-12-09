@@ -38,14 +38,14 @@ struct FolioMobileFindSourceView: View {
     }
 
     private static let languages: [LanguageOption] = [
-        .init(code: "", label: "Any language (manual choice)"),
-        .init(code: "en", label: "English"), .init(code: "es", label: "Spanish"),
-        .init(code: "de", label: "German"), .init(code: "fr", label: "French"),
-        .init(code: "it", label: "Italian"), .init(code: "pt", label: "Portuguese"),
-        .init(code: "nl", label: "Dutch"), .init(code: "ja", label: "Japanese"),
-        .init(code: "zh", label: "Chinese"), .init(code: "ru", label: "Russian"),
-        .init(code: "pl", label: "Polish"), .init(code: "sv", label: "Swedish"),
-        .init(code: "no", label: "Norwegian")
+        .init(code: "", label: String(localized: "Any language (manual choice)")),
+        .init(code: "en", label: String(localized: "English")), .init(code: "es", label: String(localized: "Spanish")),
+        .init(code: "de", label: String(localized: "German")), .init(code: "fr", label: String(localized: "French")),
+        .init(code: "it", label: String(localized: "Italian")), .init(code: "pt", label: String(localized: "Portuguese")),
+        .init(code: "nl", label: String(localized: "Dutch")), .init(code: "ja", label: String(localized: "Japanese")),
+        .init(code: "zh", label: String(localized: "Chinese")), .init(code: "ru", label: String(localized: "Russian")),
+        .init(code: "pl", label: String(localized: "Polish")), .init(code: "sv", label: String(localized: "Swedish")),
+        .init(code: "no", label: String(localized: "Norwegian"))
     ]
 
     init(title: String, author: String, hardcoverBookID: Int? = nil,
@@ -111,7 +111,7 @@ struct FolioMobileFindSourceView: View {
                                 .font(.footnote)
                                 .foregroundStyle(FolioTheme.caution)
                         }
-                        FolioGlassButton(title: "Search Sources", systemImage: "magnifyingglass", prominent: true, fullWidth: true) {
+                        FolioGlassButton(title: String(localized: "Search Sources"), systemImage: "magnifyingglass", prominent: true, fullWidth: true) {
                             Task { await search() }
                         }
                         .disabled(searching || queryTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -133,7 +133,7 @@ struct FolioMobileFindSourceView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Label("This book is already in your library.", systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(FolioTheme.success)
-                            FolioGlassButton(title: "Read", systemImage: "book.fill", prominent: true, fullWidth: true) {
+                            FolioGlassButton(title: String(localized: "Read"), systemImage: "book.fill", prominent: true, fullWidth: true) {
                                 openReader(id)
                             }
                         }
@@ -145,7 +145,7 @@ struct FolioMobileFindSourceView: View {
                                  ? "Turn on a source in Settings › Extensions and search again."
                                  : "Try a different title or author, or enable additional sources.")
                         } actions: {
-                            FolioGlassButton(title: "Extensions", systemImage: "puzzlepiece.extension") {
+                            FolioGlassButton(title: String(localized: "Extensions"), systemImage: "puzzlepiece.extension") {
                                 managingExtensions = true
                             }
                         }

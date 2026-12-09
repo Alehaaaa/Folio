@@ -76,7 +76,7 @@ final class FolioBecauseYouRead {
 /// The Home row for `FolioBecauseYouRead`.
 struct FolioMobileBecauseYouReadRow: View {
     var tileWidth: CGFloat
-    @State private var model = FolioBecauseYouRead.shared
+    @Environment(FolioBecauseYouRead.self) private var model
 
     var body: some View {
         let shown = FolioReadBooks.shared.unread(model.books).prefix(15)

@@ -12,7 +12,7 @@ struct FolioMobileBookshelf: View {
     /// The nook's books, already in their places.
     let items: [FolioNookItem]
 
-    @State private var nook = FolioNookStore.shared
+    @Environment(FolioNookStore.self) private var nook
     @State private var width: CGFloat = 340
     /// Books are placed only once the bookcase knows its real width. Packing
     /// first into a guessed width put the last book of a shelf on the next
@@ -434,9 +434,9 @@ struct FolioMobileBookshelf: View {
             .opacity(held?.id == item.id ? 0 : 1)
         switch item.source {
         case .library(let id):
-            NavigationLink(value: id) { label }
+            NavigationLink(value: id) { label.folioZoomSource(FolioZoom.id(id)) }
         case .remote(let book):
-            NavigationLink(value: book) { label }
+            NavigationLink(value: book) { label.folioZoomSource(FolioZoom.id(book)) }
         }
     }
 

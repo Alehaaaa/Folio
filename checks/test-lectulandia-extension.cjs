@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+require("./async-folio.cjs");
+
+(async () => {
 
 const script = fs.readFileSync(path.join(__dirname, '../extensions/lectulandia.js'), 'utf8');
 const hosts = ['https://ww3.lectulandia.com', 'https://ww3.lectulandia.co'];
@@ -62,11 +65,11 @@ function runtime(options = {}) {
 
 const main = runtime();
 assert.equal(main.source.id, 'lectulandia');
-assert.equal(main.source.version, '1.2.0');
+assert.equal(main.source.version, '2.0.0');
 assert.equal(JSON.stringify(main.source.languages), '["es"]');
-assert.equal(main.source.search('don quijote', 0, 'en').length, 0);
+assert.equal((await main.source.search('don quijote', 0, 'en')).length, 0);
 assert.equal(main.requested.length, 0, 'Mismatched language should not access a site');
-const books = main.source.search('don quijote', 0, 'es', 'Don Quijote de la Mancha', 'Miguel de Cervantes');
+const books = await main.source.search('don quijote', 0, 'es', 'Don Quijote de la Mancha', 'Miguel de Cervantes');
 assert.equal(books.length, 1);
 assert.equal(books[0].title, 'Don Quijote de la Mancha');
 assert.equal(books[0].authors[0], 'Miguel de Cervantes');
@@ -75,19 +78,20 @@ assert.equal(books[0].downloads[0].url, hosts[0] + epubPath);
 assert.equal(books[0].downloads[1].url, hosts[1] + epubPath);
 assert.equal(books[0].downloads[2].format, 'pdf');
 assert.equal(books[0].downloads.length, 4, 'Only EPUB/PDF links from both verified mirrors');
-const finalURL = main.source.prepareDownload(books[0].downloads[0].url);
+const finalURL = await main.source.prepareDownload(books[0].downloads[0].url);
 assert.equal(finalURL, 'https://www.antupload.com/filed/dtSrwYCH/Don+Quijote+de+la+Mancha+-+Miguel+de+Cervantes');
-assert.throws(() => main.source.prepareDownload('https://evil.example/download.php?t=1&d=evil'));
-assert.throws(() => main.source.prepareDownload('https://ww3.lectulandia.com/redirect?url=https://www.antupload.com'));
+await assert.rejects(async () => await main.source.prepareDownload('https://evil.example/download.php?t=1&d=evil'));
+await assert.rejects(async () => await main.source.prepareDownload('https://ww3.lectulandia.com/redirect?url=https://www.antupload.com'));
 
 const fallback = runtime({ primaryUnavailable: true });
-const retry = fallback.source.search('don quijote', 0, 'es');
+const retry = await fallback.source.search('don quijote', 0, 'es');
 assert.equal(retry.length, 1);
 assert.equal(retry[0].downloads[0].url, hosts[1] + epubPath);
 assert.equal(retry[0].downloads[1].url, hosts[0] + epubPath);
 assert.ok(fallback.events.some(message => message.includes('Primary host DNS unavailable')));
-assert.equal(fallback.source.prepareDownload(retry[0].downloads[0].url), finalURL);
+assert.equal(await fallback.source.prepareDownload(retry[0].downloads[0].url), finalURL);
 assert.ok(fallback.requested.some(url => url.startsWith(hosts[0])));
 assert.ok(fallback.requested.some(url => url.startsWith(hosts[1])));
 
 console.log('PASS Lectulandia language, catalogue, declared formats, allowed download flow and official mirror failover');
+})().catch((error) => { console.error(error); process.exit(1); });

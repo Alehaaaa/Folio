@@ -221,7 +221,7 @@ struct FolioPiledBook: View {
 /// The remove bin that rises at the bottom of Home while a book is in the
 /// hand, and the Undo notice once one has gone in.
 struct FolioNookBin: View {
-    @State private var nook = FolioNookStore.shared
+    @Environment(FolioNookStore.self) private var nook
 
     var body: some View {
         ZStack {

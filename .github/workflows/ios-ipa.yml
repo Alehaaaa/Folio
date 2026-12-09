@@ -49,15 +49,32 @@ jobs:
           /tmp/folio-automatic-epub-ranking
           bash checks/test-cloud-sync.sh
           bash checks/test-kobo-sync.sh
-          swiftc -swift-version 5 app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift checks/test-localized-edition-title.swift -o /tmp/folio-localized-edition-title
-          /tmp/folio-localized-edition-title
-          swiftc -swift-version 5 app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift app/Core/LibraryMatch.swift checks/test-library-match.swift -o /tmp/folio-library-match
-          /tmp/folio-library-match
           bash checks/test-search-edge-cases.sh
           bash checks/test-navigation-root-reset.sh
           python3 checks/check-dns-coverage.py
-          swiftc -swift-version 5 app/Core/WebText.swift checks/test-html-entities.swift -o /tmp/folio-html-entities
-          /tmp/folio-html-entities
+          swiftc -swift-version 5 checks/test-js-promise-bridge.swift -o /tmp/folio-js-promise-bridge
+          /tmp/folio-js-promise-bridge
+
+      - name: Export the app's text for translation (branches only)
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          cd app/iOS
+          xcodebuild -exportLocalizations -project FolioiOS.xcodeproj -localizationPath "$RUNNER_TEMP/loc" \
+            -exportLanguage en -sdk iphoneos CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/export.log" 2>&1 || tail -40 "$RUNNER_TEMP/export.log"
+          ls -R "$RUNNER_TEMP/loc" | head -20
+          for f in "$RUNNER_TEMP"/loc/en.xcloc/Source\ Contents/Resources/*.xcstrings "$RUNNER_TEMP"/loc/en.xcloc/Source\ Contents/WidgetExtension/*.xcstrings; do
+            [ -f "$f" ] || continue
+            echo "LOCFILE $(basename "$f")"
+            python3 -c "import json,sys; d=json.load(open(sys.argv[1])); [print('LOCKEY', json.dumps(k, ensure_ascii=False), json.dumps(v.get('comment',''), ensure_ascii=False)) for k,v in sorted(d['strings'].items())]" "$f"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        with:
+          name: localizations
+          path: ${{ runner.temp }}/loc
 
       - name: Build unsigned IPA
         run: app/iOS/build-ipa.sh
@@ -110,7 +127,7 @@ jobs:
               "localizedDescription": notes,
               "downloadURL": url,
               "size": os.path.getsize(path),
-              "minOSVersion": "18.0",
+              "minOSVersion": "26.0",
           })
           with open("altstore.json", "w") as f:
               json.dump(feed, f, indent=2, ensure_ascii=False)

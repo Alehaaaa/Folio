@@ -3,7 +3,7 @@ var source = {
   id: "libgen",
   name: "Library Genesis",
   description: "Search Library Genesis for EPUB and PDF editions.",
-  version: "1.3.0",
+  version: "2.0.0",
   languages: ["*"],
   // The same catalogue answers on several official mirrors. Networks often
   // block one (libgen.li answering 403) while another still works.
@@ -89,8 +89,8 @@ var source = {
       !/<title>\s*(?:Site Unavailable|Access Denied|Just a moment)/i.test(html);
   },
 
-  fetch: function (url) {
-    var html = folio.fetchText(url);
+  fetch: async function (url) {
+    var html = await folio.fetchTextAsync(url);
     if (!this.usable(html)) throw new Error("Library Genesis is unavailable on this network.");
     return html;
   },
@@ -129,19 +129,19 @@ var source = {
   // data) costs a few seconds instead of half a minute. Later requests use
   // that mirror directly. Without folio.fetchFirst (older Folio), or when the
   // fastest answer is a challenge page, mirrors are tried one by one.
-  fetchAny: function (path) {
+  fetchAny: async function (path) {
     if (this.confirmed) {
-      try { return this.fetch(this.host + path); }
+      try { return await this.fetch(this.host + path); }
       catch (e) {
         this.log(this.short(this.host) + " stopped answering; checking the other mirrors.");
         this.confirmed = false;
       }
     }
     var order = [this.host].concat(this.mirrors.filter(function (m) { return m !== this.host; }, this));
-    if (typeof folio.fetchFirst === "function") {
+    if (typeof folio.fetchFirstAsync === "function") {
       var answer = null;
       try {
-        answer = JSON.parse(folio.fetchFirst(JSON.stringify(order.map(function (m) { return m + path; })),
+        answer = JSON.parse(await folio.fetchFirstAsync(JSON.stringify(order.map(function (m) { return m + path; })),
           JSON.stringify({timeout: this.probeSeconds})));
       } catch (e) {
         throw new Error("No mirror answered (" + this.summary(String((e && e.message) || e).split(" | ")) + ").");
@@ -158,7 +158,7 @@ var source = {
     var problems = [];
     for (var i = 0; i < order.length; i++) {
       try {
-        var html = this.fetch(order[i] + path);
+        var html = await this.fetch(order[i] + path);
         if (order[i] !== this.mirrors[0]) this.log("using " + this.short(order[i]) + ".");
         this.host = order[i];
         this.confirmed = true;
@@ -170,14 +170,14 @@ var source = {
     throw new Error("No mirror answered (" + this.summary(problems) + ").");
   },
 
-  search: function (query, page, preferredLanguage, expectedTitle) {
+  search: async function (query, page, preferredLanguage, expectedTitle) {
     var term = String(expectedTitle || query || "").trim();
     if (!term) return [];
     var index = Math.max(0, parseInt(page, 10) || 0) + 1;
     var fields = expectedTitle ? "&columns%5B%5D=t" : "&columns%5B%5D=t&columns%5B%5D=a";
     var path = "/index.php?req=" + encodeURIComponent(term) + fields
       + "&objects%5B%5D=f&objects%5B%5D=e&objects%5B%5D=w&topics%5B%5D=l&topics%5B%5D=f&res=25&page=" + index;
-    var table = this.fetchAny(path).match(/<table\b[^>]*\bid\s*=\s*["']?tablelibgen\b[^>]*>([\s\S]*?)<\/table>/i);
+    var table = (await this.fetchAny(path)).match(/<table\b[^>]*\bid\s*=\s*["']?tablelibgen\b[^>]*>([\s\S]*?)<\/table>/i);
     if (!table) return [];
     var rows = table[1].match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
     var results = [];
@@ -209,11 +209,11 @@ var source = {
     return results;
   },
 
-  prepareDownload: function (url) {
+  prepareDownload: async function (url) {
     var mirror = this.mirrorFor(url);
     var landing = mirror && this.endpoint(url, "ads.php", null, mirror);
     if (!landing || url !== landing.url) throw new Error("Invalid Library Genesis download page.");
-    var links = this.links(this.fetch(landing.url));
+    var links = this.links(await this.fetch(landing.url));
     for (var i = 0; i < links.length; i++) {
       if (links[i].label.toUpperCase() !== "GET") continue;
       var file = this.endpoint(links[i].href, "get.php", landing.hash, mirror);

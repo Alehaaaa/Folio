@@ -4,7 +4,7 @@ var source = {
   id: "lectulandia",
   name: "Lectulandia",
   description: "Spanish-language books listed by Lectulandia, with its published EPUB and PDF links.",
-  version: "1.2.0",
+  version: "2.0.0",
   languages: ["es"],
   allowedHosts: [
     "https://ww3.lectulandia.com",
@@ -117,7 +117,7 @@ var source = {
     return true;
   },
 
-  fetchPage: function (url) {
+  fetchPage: async function (url) {
     var path = this.path(url);
     if (!path) throw new Error("Blocked unapproved catalogue URL");
     var order = [this.host];
@@ -127,7 +127,7 @@ var source = {
     for (var n = 0; n < order.length; n++) {
       var mirror = order[n], candidate = mirror + path;
       try {
-        var html = folio.fetchText(candidate);
+        var html = await folio.fetchTextAsync(candidate);
         if (this.validPage(html, path)) {
           this.host = mirror;
           return html;
@@ -135,10 +135,10 @@ var source = {
         throw new Error("Unexpected response or browser-check page");
       } catch (error) {
         this.log("Direct request failed for " + candidate + ": " + error);
-        if (folio.browser && typeof folio.browser.open === "function") {
+        if (folio.browserAsync && typeof folio.browserAsync.open === "function") {
           try {
             this.status("Checking Lectulandia in the background browser…");
-            var rendered = folio.browser.open(candidate);
+            var rendered = await folio.browserAsync.open(candidate);
             if (this.validPage(rendered, path)) {
               this.host = mirror;
               return rendered;
@@ -190,8 +190,8 @@ var source = {
     return results;
   },
 
-  details: function (card) {
-    var html = this.fetchPage(card.url);
+  details: async function (card) {
+    var html = await this.fetchPage(card.url);
     // A details page may also contain "related books" cards: only inspect the
     // actual book's own controls and metadata.
     var bookStart = html.search(/<div\b[^>]*id\s*=\s*["']book["']/i);
@@ -232,21 +232,21 @@ var source = {
     return result;
   },
 
-  search: function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
+  search: async function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
     var language = String(preferredLanguage || "").trim().toLowerCase().split(/[-_]/)[0];
     if (language && language !== "es" && language !== "spa" && language !== "spanish") {
       this.log("Skipped: catalogue is Spanish, requested " + language);
       return [];
     }
     var q = String(query || "").trim();
-    if (!q) return this.recent(page);
+    if (!q) return await this.recent(page);
     var pages = Math.max(0, Math.min(100, parseInt(page, 10) || 0));
     var self = this;
-    var find = function (term, pageIndex) {
+    var find = async function (term, pageIndex) {
       var url = self.host + "/search/" + encodeURIComponent(term).replace(/%20/g, "+") + "/";
       if (pageIndex > 0) url += "page/" + (pageIndex + 1) + "/";
       self.status("Searching Lectulandia…");
-      var html = self.fetchPage(url);
+      var html = await self.fetchPage(url);
       return {
         cards: self.cards(html),
         hasNext: new RegExp("/page/" + (pageIndex + 2) + "/").test(html)
@@ -270,7 +270,7 @@ var source = {
            (wantedParts.length === 1 && partsFound === 1));
       });
     };
-    var initial = find(q, pages);
+    var initial = await find(q, pages);
     var cards = matching(initial.cards);
     var seen = {};
     for (var c = 0; c < cards.length; c++) seen[cards[c].id] = true;
@@ -290,12 +290,12 @@ var source = {
     if (wantedTitle && pages === 0 && !cards.some(exact)) {
       var titlePage = initial;
       if (this.normalize(q) !== wantedTitle) {
-        titlePage = find(expectedTitle, 0);
+        titlePage = await find(expectedTitle, 0);
         append(titlePage);
       }
       for (var next = 1; next <= 2 && titlePage.hasNext && !cards.some(exact); next++) {
         try {
-          titlePage = find(expectedTitle, next);
+          titlePage = await find(expectedTitle, next);
           append(titlePage);
         } catch (error) {
           this.log("Cannot search Lectulandia title page " + (next + 1) + ": " + error);
@@ -310,7 +310,7 @@ var source = {
         if (!archive) break;
         try {
           this.status("Checking the author's books on Lectulandia…");
-          var html = this.fetchPage(this.host + archive);
+          var html = await this.fetchPage(this.host + archive);
           append({cards: this.cards(html)});
           if (cards.some(exact) || !new RegExp("/page/" + (a + 2) + "/").test(html)) break;
         } catch (error) {
@@ -320,14 +320,18 @@ var source = {
       }
     }
     if (wantedTitle) cards.sort(function (a, b) { return Number(exact(b)) - Number(exact(a)); });
+    // Book pages are read a batch at a time, as many at once as results are still wanted.
     var results = [];
-    for (var i = 0; i < cards.length && results.length < this.pageSize; i++) {
-      try {
-        var result = this.details(cards[i]);
-        if (result.downloads.length) results.push(result);
-      } catch (error) {
-        this.log("Cannot read " + cards[i].url + ": " + error);
-      }
+    for (var i = 0; i < cards.length && results.length < this.pageSize;) {
+      var batch = cards.slice(i, i + this.pageSize - results.length);
+      i += batch.length;
+      var read = await Promise.all(batch.map(function (card) {
+        return self.details(card).catch(function (error) {
+          self.log("Cannot read " + card.url + ": " + error);
+          return null;
+        });
+      }));
+      for (var r = 0; r < read.length; r++) if (read[r] && read[r].downloads.length) results.push(read[r]);
     }
     this.status("Found " + results.length + " Spanish-language books");
     return results;
@@ -336,27 +340,27 @@ var source = {
   // A /download.php page is HTML. Its own JavaScript waits ~11 seconds and
   // navigates to Antupload. Only the final /filed/ link serves actual bytes.
   // Folio waits in its isolated WebKit session and validates the EPUB magic.
-  prepareDownload: function (landingURL) {
+  prepareDownload: async function (landingURL) {
     var path = this.path(landingURL);
     var mirror = this.mirrorFor(landingURL);
     if (!mirror || !path || !/^\/download\.php\?t=[12]&/.test(path) ||
         !/[?&]d=[A-Za-z0-9%+/_=-]+(?:&|$)/.test(path))
       throw new Error("Invalid Lectulandia download page");
-    if (!folio.browser || typeof folio.browser.open !== "function" ||
-        typeof folio.browser.waitFor !== "function")
+    if (!folio.browserAsync || typeof folio.browserAsync.open !== "function" ||
+        typeof folio.browserAsync.waitFor !== "function")
       throw new Error("Lectulandia download requires Folio's background browser");
 
     try {
       this.status("Waiting for Lectulandia's download page…");
-      folio.browser.open(mirror + path);
+      await folio.browserAsync.open(mirror + path);
       // The redirect belongs to the provider. Wait for its own published
       // download button on the final Antupload page.
-      if (folio.browser.waitFor("#downloadB") !== "true")
+      if (await folio.browserAsync.waitFor("#downloadB") !== "true")
         throw new Error("Download button did not appear after site countdown");
-      var url = String(folio.browser.url());
+      var url = String(await folio.browserAsync.url());
       if (!/^https:\/\/www\.antupload\.com\/file\/[A-Za-z0-9]+\/?$/.test(url))
         throw new Error("Unexpected destination after Lectulandia countdown: " + url);
-      var html = folio.browser.html();
+      var html = await folio.browserAsync.html();
       var anchor = html.match(/<a\b[^>]*id\s*=\s*["']downloadB["'][^>]*>/i);
       if (!anchor) throw new Error("Antupload did not publish a final file link");
       var href = this.attribute(anchor[0], "href");
@@ -381,14 +385,14 @@ var source = {
     return message;
   },
 
-  recent: function (page) {
+  recent: async function (page) {
     var number = Math.max(0, Math.min(100, parseInt(page, 10) || 0));
     var url = this.host + "/" + (number > 0 ? "page/" + (number + 1) + "/" : "");
-    var cards = this.cards(this.fetchPage(url));
+    var cards = this.cards(await this.fetchPage(url));
     var results = [];
     for (var i = 0; i < cards.length && results.length < this.pageSize; i++) {
       try {
-        var result = this.details(cards[i]);
+        var result = await this.details(cards[i]);
         if (result.downloads.length) results.push(result);
       } catch (error) { this.log("Cannot read " + cards[i].url + ": " + error); }
     }

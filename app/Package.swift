@@ -12,11 +12,14 @@ let excludedFromMac = [
     "Reader/ReaderEngine.swift",
     "Reader/AnnotationTools.swift",
     "Reader/ReadingReferences.swift",
+    "Reader/Recap.swift",
+    "Reader/ReadiumReader.swift",
     "App/Updates.swift",
     "App/SystemIntegration.swift",
     "App/XMLCompat.swift",
     "Downloads/DownloadsView.swift",
     "Downloads/FindSourceView.swift",
+    "Downloads/BackgroundDownloads.swift",
 ].map { "iOS/Sources/" + $0 }
 
 /// The target's root is this folder, so everything beside the compiled
@@ -43,7 +46,14 @@ let package = Package(
             path: ".",
             exclude: notMac,
             sources: ["Core", "iOS/Sources", "Mac"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
+        ),
+        // Swift Testing: `swift test` in app/. The checks/ scripts that need
+        // network, simulators or stand-in types stay where they are.
+        .testTarget(
+            name: "FolioTests",
+            dependencies: ["Folio"],
+            path: "Tests/FolioTests"
         )
     ]
 )

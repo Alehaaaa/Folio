@@ -10,7 +10,7 @@ var source = {
   id: "gutenberg",
   name: "Project Gutenberg",
   description: "Over 70,000 free public-domain books from Project Gutenberg, one of the stores Calibre's Get Books searches.",
-  version: "1.1.0",
+  version: "2.0.0",
   languages: ["*"],
   // gutenberg.pglaf.org is Project Gutenberg's own mirror; www.gutenberg.org often answers 503 (busy).
   allowedHosts: ["https://gutendex.com", "https://gutenberg.pglaf.org", "https://www.gutenberg.org"],
@@ -46,20 +46,20 @@ var source = {
     };
   },
 
-  list: function (url) {
-    var r = folio.fetchJSON(url);
+  list: async function (url) {
+    var r = await folio.fetchJSONAsync(url);
     var out = [];
     var items = r.results || [];
     for (var i = 0; i < items.length; i++) out.push(this.toResult(items[i]));
     return out;
   },
 
-  search: function (query, page) {
-    return this.list("https://gutendex.com/books/?search=" + encodeURIComponent(query) + "&page=" + (page + 1));
+  search: async function (query, page) {
+    return await this.list("https://gutendex.com/books/?search=" + encodeURIComponent(query) + "&page=" + (page + 1));
   },
 
-  recent: function (page) {
-    return this.list("https://gutendex.com/books/?sort=popular&page=" + (page + 1));
+  recent: async function (page) {
+    return await this.list("https://gutendex.com/books/?sort=popular&page=" + (page + 1));
   }
 };
 """#
@@ -72,7 +72,7 @@ var source = {
   id: "demeter",
   name: "Calibre Libraries",
   description: "Browse and add books from Calibre content servers, like demeter does. Only add libraries you own or are allowed to use.",
-  version: "1.0.0",
+  version: "2.0.0",
   languages: ["*"],
   syncIntervalHours: 12,
   settings: [
@@ -115,11 +115,11 @@ var source = {
     };
   },
 
-  books: function (host, ids) {
+  books: async function (host, ids) {
     var out = [];
     for (var i = 0; i < ids.length; i += 50) {
       var chunk = ids.slice(i, i + 50);
-      var r = folio.fetchJSON(host + "/ajax/books?ids=" + chunk.join(","));
+      var r = await folio.fetchJSONAsync(host + "/ajax/books?ids=" + chunk.join(","));
       for (var k = 0; k < chunk.length; k++) {
         var b = r[String(chunk[k])];
         if (b) out.push(this.toResult(host, chunk[k], b));
@@ -128,15 +128,15 @@ var source = {
     return out;
   },
 
-  search: function (query, page) {
+  search: async function (query, page) {
     var out = [];
     var hosts = this.hosts();
     for (var i = 0; i < hosts.length; i++) {
       try {
         var url = hosts[i] + "/ajax/search?num=40&offset=" + (page * 40) + "&sort=timestamp&sort_order=desc";
         if (query) url += "&query=" + encodeURIComponent(query);
-        var s = folio.fetchJSON(url);
-        out = out.concat(this.books(hosts[i], s.book_ids || []));
+        var s = await folio.fetchJSONAsync(url);
+        out = out.concat(await this.books(hosts[i], s.book_ids || []));
       } catch (e) {
         folio.log(hosts[i] + ": " + e);
       }
@@ -144,10 +144,10 @@ var source = {
     return out;
   },
 
-  recent: function (page) { return this.search("", page); },
+  recent: async function (page) { return await this.search("", page); },
 
   // demeter's scrape: collect every id, keep the ones not seen on an earlier check.
-  sync: function (state) {
+  sync: async function (state) {
     state = state || {};
     var fresh = [];
     var hosts = this.hosts();
@@ -157,7 +157,7 @@ var source = {
         var all = [];
         var offset = 0;
         while (offset < 50000) {
-          var s = folio.fetchJSON(host + "/ajax/search?num=500&offset=" + offset);
+          var s = await folio.fetchJSONAsync(host + "/ajax/search?num=500&offset=" + offset);
           var ids = s.book_ids || [];
           all = all.concat(ids);
           offset += ids.length;
@@ -168,7 +168,7 @@ var source = {
         for (var j = 0; j < before.length; j++) seen[before[j]] = true;
         var newIDs = all.filter(function (x) { return !seen[x]; });
         if (before.length === 0) newIDs = newIDs.slice(0, 200);
-        fresh = fresh.concat(this.books(host, newIDs));
+        fresh = fresh.concat(await this.books(host, newIDs));
         state[host] = all;
       } catch (e) {
         folio.log(host + ": " + e);

@@ -8,7 +8,7 @@ var source = {
   kind: "metadata",
   name: "Google Books",
   description: "Descriptions, covers, publishers and categories in the book's language.",
-  version: "1.0.1",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: ["https://www.googleapis.com"],
   settings: [],
@@ -23,16 +23,16 @@ var source = {
     return parts[parts.length - 1] || first;
   },
 
-  query: function (q, language) {
+  query: async function (q, language) {
     var url = "https://www.googleapis.com/books/v1/volumes?maxResults=12&printType=books&q=" + encodeURIComponent(q);
     if (language) url += "&langRestrict=" + encodeURIComponent(language);
-    try { return folio.fetchJSON(url).items || []; } catch (e) { folio.log("Google Books: " + e); return []; }
+    try { return (await folio.fetchJSONAsync(url)).items || []; } catch (e) { folio.log("Google Books: " + e); return []; }
   },
 
-  metadata: function (book) {
+  metadata: async function (book) {
     var items = [];
-    if (book.isbn) items = this.query("isbn:" + book.isbn, "");
-    var more = this.query("intitle:" + this.plain(book.title) + " inauthor:" + this.surname(book.author), book.language);
+    if (book.isbn) items = await this.query("isbn:" + book.isbn, "");
+    var more = await this.query("intitle:" + this.plain(book.title) + " inauthor:" + this.surname(book.author), book.language);
     var seen = {};
     var out = [];
     items.concat(more).forEach(function (v) {

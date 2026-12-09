@@ -1,53 +1,32 @@
 import SwiftUI
 
 /// Apply to any SwiftUI Button: .buttonStyle(FolioPillButtonStyle(prominent: true)).
-/// The primitive wrapper lets SwiftUI's native glass material style the actual
-/// button on iOS 26, with a tactile capsule fallback on earlier iOS releases.
+/// The primitive wrapper lets SwiftUI's native glass material style the actual button.
 struct FolioPillButtonStyle: PrimitiveButtonStyle {
     var prominent: Bool = false
 
     @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        if #available(iOS 26, *) {
-            if prominent {
-                Button(action: { configuration.trigger() }) { configuration.label }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-            } else {
-                Button(action: { configuration.trigger() }) { configuration.label }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-            }
+        if prominent {
+            Button(action: { configuration.trigger() }) { configuration.label }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
         } else {
-            if prominent {
-                Button(action: { configuration.trigger() }) { configuration.label }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-            } else {
-                Button(action: { configuration.trigger() }) { configuration.label }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-            }
+            Button(action: { configuration.trigger() }) { configuration.label }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
         }
     }
 }
 
 extension View {
-    /// Applies native Liquid Glass to buttons on iOS 26 and a capsule style on iOS 18+.
+    /// Applies native Liquid Glass to buttons.
     @ViewBuilder
     func folioGlassPill(prominent: Bool = false) -> some View {
-        if #available(iOS 26, *) {
-            if prominent {
-                self.buttonStyle(.glassProminent).buttonBorderShape(.capsule)
-            } else {
-                self.buttonStyle(.glass).buttonBorderShape(.capsule)
-            }
+        if prominent {
+            self.buttonStyle(.glassProminent).buttonBorderShape(.capsule)
         } else {
-            if prominent {
-                self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-            } else {
-                self.buttonStyle(.bordered).buttonBorderShape(.capsule)
-            }
+            self.buttonStyle(.glass).buttonBorderShape(.capsule)
         }
     }
 }
@@ -74,9 +53,9 @@ struct FolioGlassButton: View {
         FolioGlassPill(prominent: prominent, action: action) {
             Group {
                 if let systemImage {
-                    Label(title, systemImage: systemImage)
+                    Label(LocalizedStringKey(title), systemImage: systemImage)
                 } else {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                 }
             }
             .font(.headline)
@@ -86,28 +65,16 @@ struct FolioGlassButton: View {
 }
 
 extension View {
-    /// A Liquid Glass panel background on iOS 26, regular material before.
-    /// The glass takes the given shape; a bare `glassEffect()` defaults to a
+    /// A Liquid Glass panel background. The glass takes the given shape; a bare `glassEffect()` defaults to a
     /// capsule, which tall panels overflow.
-    @ViewBuilder
     func folioGlassBackground<S: Shape>(in shape: S) -> some View {
-        if #available(iOS 26, *) {
-            self.glassEffect(.regular, in: shape)
-        } else {
-            self.background(.regularMaterial, in: shape)
-        }
+        glassEffect(.regular, in: shape)
     }
 
     /// The app's cream-tinted glass for floating notices. The reader keeps
     /// the neutral `folioGlassBackground`, since its themes are its own.
-    @ViewBuilder
     func folioCreamGlass<S: Shape>(in shape: S) -> some View {
-        if #available(iOS 26, *) {
-            self.glassEffect(.regular.tint(FolioTheme.cream.opacity(0.55)), in: shape)
-        } else {
-            self.background(.regularMaterial, in: shape)
-                .background(FolioTheme.cream.opacity(0.5), in: shape)
-        }
+        glassEffect(.regular.tint(FolioTheme.cream.opacity(0.55)), in: shape)
     }
 }
 

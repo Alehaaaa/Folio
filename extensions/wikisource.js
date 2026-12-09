@@ -5,7 +5,7 @@ var source = {
   id: "wikisource",
   name: "Wikisource",
   description: "Public-domain classics and source texts from Wikisource, in many languages, as EPUBs built by Wikisource's own export tool.",
-  version: "1.0.1",
+  version: "2.0.0",
   languages: ["*"],
   // One Wikisource per language. Folio only searches the edition in the
   // language the book is wanted in; languages not listed here are skipped.
@@ -86,9 +86,9 @@ var source = {
     return hits >= Math.ceil(wanted.length / 2);
   },
 
-  details: function (lang, title) {
+  details: async function (lang, title) {
     try {
-      var r = folio.fetchJSON(this.api(lang, { action: "parse", page: title, prop: "text", section: 0, redirects: 1, disablelimitreport: 1 }));
+      var r = await folio.fetchJSONAsync(this.api(lang, { action: "parse", page: title, prop: "text", section: 0, redirects: 1, disablelimitreport: 1 }));
       var html = (r && r.parse && r.parse.text) || "";
       return { author: this.field(html, "author"), title: this.field(html, "title"), year: parseInt(this.field(html, "year"), 10) };
     } catch (e) {
@@ -103,7 +103,7 @@ var source = {
     return "https://ws-export.wmcloud.org/?format=epub-3&lang=" + lang + "&page=" + encodeURIComponent(title.replace(/ /g, "_"));
   },
 
-  search: function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
+  search: async function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
     var lang = this.edition(preferredLanguage);
     if (!lang) {
       this.log("no Wikisource edition for " + preferredLanguage + ".");
@@ -112,7 +112,7 @@ var source = {
     var term = String(expectedTitle || query || "").split(":")[0].trim();
     if (!term) return [];
     var offset = Math.max(0, parseInt(page, 10) || 0) * this.pageSize;
-    var r = folio.fetchJSON(this.api(lang, {
+    var r = await folio.fetchJSONAsync(this.api(lang, {
       action: "query", generator: "search", gsrsearch: term, gsrnamespace: 0,
       gsrlimit: this.pageSize, gsroffset: offset, redirects: 1, prop: "pageprops", ppprop: "disambiguation"
     }));
@@ -128,7 +128,7 @@ var source = {
       if (!p.title || p.title.indexOf("/") >= 0 || (p.pageprops && "disambiguation" in p.pageprops)) continue;
       if (!this.relevant(p.title, term)) continue;
       looked++;
-      var info = this.details(lang, p.title);
+      var info = await this.details(lang, p.title);
       if (info && info.busy) {
         this.log(lang + ".wikisource.org is busy (429); kept " + results.length + " result(s).");
         break;

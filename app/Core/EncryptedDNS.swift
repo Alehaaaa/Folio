@@ -31,7 +31,7 @@ final class FolioEncryptedDNS {
             case .adguard: "AdGuard"
             case .mullvad: "Mullvad"
             case .nextdns: "NextDNS"
-            case .custom: "Custom"
+            case .custom: String(localized: "Custom")
             }
         }
 
