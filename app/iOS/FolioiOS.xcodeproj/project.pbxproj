@@ -193,6 +193,10 @@
 			isa = PBXBuildFile;
 			fileRef = F7357FD203DCF6C664AB1B60 /* ReadingReferences.swift */;
 		};
+		49CDA349739A877FCCCA0B16 /* Recap.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 5846D07528120A16D996F406 /* Recap.swift */;
+		};
 		353668C263F8B73EC5F9B6C6 /* Readability.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 2A504B95AC59B48868132330 /* Readability.swift */;
@@ -768,6 +772,12 @@
 			path = "Reader/ReadingReferences.swift";
 			sourceTree = "<group>";
 		};
+		5846D07528120A16D996F406 /* Recap.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Reader/Recap.swift";
+			sourceTree = "<group>";
+		};
 		2A504B95AC59B48868132330 /* Readability.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1269,6 +1279,7 @@
 				E35F4353E707F1DDD6D3959B /* ReaderEngine.swift */,
 				1A3D57DD7DC1A33C07A37B0C /* ReaderView.swift */,
 				F7357FD203DCF6C664AB1B60 /* ReadingReferences.swift */,
+				5846D07528120A16D996F406 /* Recap.swift */,
 				2A504B95AC59B48868132330 /* Readability.swift */,
 				9DE35292E737A3199CAEBE32 /* SettingsPages.swift */,
 				2ADD2C37C94CF5464F2FAD04 /* SettingsView.swift */,
@@ -1518,6 +1529,7 @@
 				BEF89D1B6EBA744902460FE9 /* ReaderEngine.swift in Sources */,
 				9A0968DCE381E6C13E3F5FD4 /* ReaderView.swift in Sources */,
 				D5FE317A0068C762FD5657B3 /* ReadingReferences.swift in Sources */,
+				49CDA349739A877FCCCA0B16 /* Recap.swift in Sources */,
 				353668C263F8B73EC5F9B6C6 /* Readability.swift in Sources */,
 				1A3F1EC4342502EDA3EBAA13 /* SettingsPages.swift in Sources */,
 				BB6D8A5B27B4C8BF0F3759CA /* SettingsView.swift in Sources */,
@@ -1604,12 +1616,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios;
 				PRODUCT_NAME = Folio;
 				SUPPORTS_MACCATALYST = NO;
@@ -1636,12 +1648,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios;
 				PRODUCT_NAME = Folio;
 				SUPPORTS_MACCATALYST = NO;
@@ -1708,11 +1720,11 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WidgetExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios.widgets;
 				PRODUCT_MODULE_NAME = FolioWidgets;
 				PRODUCT_NAME = FolioWidgets;
@@ -1741,11 +1753,11 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 161;
+				CURRENT_PROJECT_VERSION = 162;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WidgetExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0.160;
+				MARKETING_VERSION = 1.0.161;
 				PRODUCT_BUNDLE_IDENTIFIER = app.folio.reader.ios.widgets;
 				PRODUCT_MODULE_NAME = FolioWidgets;
 				PRODUCT_NAME = FolioWidgets;

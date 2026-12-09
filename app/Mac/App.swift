@@ -150,7 +150,6 @@ struct FolioApp: App {
     var body: some Scene {
         WindowGroup("Folio", id: "main") {
             FolioMacRootView()
-                .folioCoverPeekHost()
                 .folioStores()
                 .tint(FolioTheme.accent)
                 .environment(store)

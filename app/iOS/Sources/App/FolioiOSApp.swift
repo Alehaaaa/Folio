@@ -29,7 +29,6 @@ struct FolioIOSApp: App {
     var body: some Scene {
         WindowGroup {
             FolioMobileRootView()
-                .folioCoverPeekHost()
                 .folioStores()
                 .tint(FolioTheme.accent)
                 .environment(library)

@@ -59,7 +59,6 @@ struct FolioMobileBookDetail: View {
     @State private var editingMetadata = false
     @State private var fixingMetadata = false
     @State private var editingRemote = false
-    @State private var inspectingCover = false
     @Environment(FolioBookOverrides.self) private var overrides
     @Environment(FolioMyRatings.self) private var ratings
     @State private var choosingHardcover = false

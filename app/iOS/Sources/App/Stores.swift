@@ -30,7 +30,6 @@ private struct FolioStores: ViewModifier {
             .environment(FolioKoboSync.shared)
             .environment(FolioCloudSync.shared)
             .environment(FolioEncryptedDNS.shared)
-            .environment(FolioCoverPeek.shared)
             .environment(FolioMobileShelvesModel.shared)
             .environment(FolioMobileDiscoverFeed.shared)
             .environment(FolioHomeGenreRows.shared)

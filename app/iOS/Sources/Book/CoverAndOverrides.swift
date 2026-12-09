@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 #if os(iOS)
 import UIKit
 #else
@@ -295,100 +296,118 @@ final class FolioBookOverrides {
 }
 
 
-// MARK: - Press-and-hold cover peek
+// MARK: - Press-and-hold cover preview
 
-/// The cover being peeked at, shown enlarged over the screen while a finger stays down.
-@Observable
-@MainActor
-final class FolioCoverPeek {
-    static let shared = FolioCoverPeek()
-    private(set) var fileURL: URL?
-    private(set) var remoteURL: URL?
-    private(set) var image: UIImage?
-    private(set) var active = false
-    private var loadID = 0
-
-    func show(fileURL: URL?, remoteURL: URL?) {
-        loadID += 1
-        let id = loadID
-        self.fileURL = fileURL
-        self.remoteURL = remoteURL
-        image = fileURL.flatMap { UIImage(contentsOfFile: $0.path) } ?? remoteURL.flatMap { FolioImageCache.shared.memoryHit($0) }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(duration: 0.28, bounce: 0.18)) { active = true }
-        // Swap in the full-resolution image when the list copy is downsized.
-        guard fileURL == nil, let remoteURL else { return }
-        Task {
-            if let (data, _) = try? await URLSession.shared.data(from: remoteURL), let full = UIImage(data: data),
-               id == loadID, active {
-                image = full
-            }
-        }
-    }
-
-    func hide() {
-        withAnimation(.spring(duration: 0.22)) { active = false }
-    }
-}
-
-/// Shows the peeked cover; put one at the root of each presentation (the app, each sheet).
-struct FolioCoverPeekHost: ViewModifier {
-    @Environment(FolioCoverPeek.self) private var peek
-
-    func body(content: Content) -> some View {
-        content.overlay {
-            if peek.active {
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
-                    Color.black.opacity(0.25).ignoresSafeArea()
-                    if let image = peek.image {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .shadow(color: .black.opacity(0.35), radius: 30, y: 12)
-                            .padding(28)
-                    } else {
-                        ProgressView()
-                    }
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.4)))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
-    }
-}
-
-/// Press and hold a cover to see it large; letting go puts it back.
-struct FolioCoverPeekGesture: ViewModifier {
+/// Press and hold a cover to see it large. This is the system context menu with
+/// a custom preview (as in Photos and Books): iOS owns the gesture, the haptic,
+/// the lift and blur, and scroll cancellation, so it never fights a scroll view,
+/// never sticks on screen, and works the same inside sheets.
+struct FolioCoverPreviewMenu: ViewModifier {
     let fileURL: URL?
     let remoteURL: URL?
-    @GestureState private var holding = false
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.3)
-                    .sequenced(before: DragGesture(minimumDistance: 0))
-                    .updating($holding) { value, state, _ in
-                        if case .second(true, _) = value { state = true }
-                    }
-            )
-            .onChange(of: holding) { _, isHolding in
-                if isHolding { FolioCoverPeek.shared.show(fileURL: fileURL, remoteURL: remoteURL) }
-                else { FolioCoverPeek.shared.hide() }
+        if fileURL == nil && remoteURL == nil {
+            content
+        } else {
+            #if os(iOS)
+            content
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contextMenu { actions } preview: {
+                    FolioCoverPreview(fileURL: fileURL, remoteURL: remoteURL)
+                }
+            #else
+            content.contextMenu { actions }
+            #endif
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        ShareLink(item: FolioCoverTransfer(fileURL: fileURL, remoteURL: remoteURL),
+                  preview: SharePreview("Cover")) {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+        #if os(iOS)
+        Button("Copy", systemImage: "doc.on.doc") {
+            Task {
+                if let image = await FolioImageCache.shared.loadLarge(fileURL: fileURL, remoteURL: remoteURL) {
+                    UIPasteboard.general.image = image
+                }
             }
-            .accessibilityAction(named: "Show cover large") {
-                FolioCoverPeek.shared.show(fileURL: fileURL, remoteURL: remoteURL)
-                Task { try? await Task.sleep(for: .seconds(3)); FolioCoverPeek.shared.hide() }
+        }
+        #endif
+    }
+}
+
+/// The enlarged cover inside the context menu. It opens at once with the copy
+/// already on screen, at its final size, and sharpens when the large one arrives,
+/// so the preview never jumps or waits on the network.
+struct FolioCoverPreview: View {
+    let fileURL: URL?
+    let remoteURL: URL?
+    @State private var large: UIImage?
+
+    private var cache: FolioImageCache { .shared }
+
+    private var shown: UIImage? {
+        large
+            ?? cache.largeInMemory(fileURL: fileURL, remoteURL: remoteURL)
+            ?? fileURL.flatMap { cache.localCoverInMemory($0) }
+            ?? remoteURL.flatMap { cache.memoryHit($0) }
+    }
+
+    /// Fits the cover's own shape (a book's 2:3 until one is known) in 320×500 points.
+    private var size: CGSize {
+        let aspect: CGFloat = shown.map { $0.size.height > 0 ? $0.size.width / $0.size.height : 2 / 3 } ?? 2 / 3
+        let maxWidth: CGFloat = 320, maxHeight: CGFloat = 500
+        let width = min(maxWidth, maxHeight * aspect)
+        return CGSize(width: width, height: width / aspect)
+    }
+
+    var body: some View {
+        let size = size
+        ZStack {
+            if let image = shown {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+            } else {
+                FolioTheme.paper
+                ProgressView()
             }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .task(id: fileURL?.path ?? remoteURL?.absoluteString) {
+            if large == nil {
+                large = await cache.loadLarge(fileURL: fileURL, remoteURL: remoteURL)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A cover handed to the share sheet; read at full detail only when shared.
+struct FolioCoverTransfer: Transferable {
+    let fileURL: URL?
+    let remoteURL: URL?
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .jpeg) { cover in
+            guard let image = await FolioImageCache.shared.loadLarge(fileURL: cover.fileURL, remoteURL: cover.remoteURL),
+                  let data = image.jpegData(compressionQuality: 0.9) else { throw CocoaError(.fileReadUnknown) }
+            return data
+        }
+        .suggestedFileName("Cover.jpg")
     }
 }
 
 extension View {
-    func folioCoverPeekHost() -> some View { modifier(FolioCoverPeekHost()) }
+    /// Hold to see the cover large, with Share and Copy underneath.
     func folioCoverPeek(fileURL: URL? = nil, remoteURL: URL?) -> some View {
-        modifier(FolioCoverPeekGesture(fileURL: fileURL, remoteURL: remoteURL))
+        modifier(FolioCoverPreviewMenu(fileURL: fileURL, remoteURL: remoteURL))
     }
 }
