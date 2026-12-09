@@ -230,7 +230,9 @@ final class FolioUpdateChecker {
 // MARK: - UI
 
 private struct FolioUpdatePrompt: ViewModifier {
-    @Environment(FolioUpdateChecker.self) private var updates
+    // Applied at the app root, above `.folioStores()`, so it can't read the
+    // checker from the environment.
+    @State private var updates = FolioUpdateChecker.shared
 
     func body(content: Content) -> some View {
         content
