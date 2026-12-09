@@ -224,19 +224,32 @@ def create():
     icon_build = add("build.appicon", "AppIcon.icon in Resources", "PBXBuildFile", [
         ("fileRef", icon_ref),
     ])
-    package_ref = add("package.zipfoundation", "XCRemoteSwiftPackageReference ZIPFoundation", "XCRemoteSwiftPackageReference", [
-        ("repositoryURL", '"https://github.com/weichsel/ZIPFoundation.git"'),
-        ("requirement", '{ kind = upToNextMajorVersion; minimumVersion = 0.9.18; }'),
+    # Readium's Swift toolkit, for the Readium reader Folio is trying out. It brings
+    # Readium's ZIPFoundation fork (module ReadiumZIPFoundation), which Folio's own
+    # EPUB packaging uses too: two packages named ZIPFoundation can't share a project.
+    readium_ref = add("package.readium", "XCRemoteSwiftPackageReference swift-toolkit", "XCRemoteSwiftPackageReference", [
+        ("repositoryURL", '"https://github.com/readium/swift-toolkit.git"'),
+        ("requirement", '{ kind = upToNextMajorVersion; minimumVersion = 3.11.1; }'),
     ])
-    product_ref = add("package.product", "ZIPFoundation", "XCSwiftPackageProductDependency", [
-        ("package", package_ref), ("productName", "ZIPFoundation"),
+    zip_ref = add("package.zipfoundation", "XCRemoteSwiftPackageReference ZIPFoundation", "XCRemoteSwiftPackageReference", [
+        ("repositoryURL", '"https://github.com/readium/ZIPFoundation.git"'),
+        ("requirement", '{ kind = upToNextMajorVersion; minimumVersion = 3.0.1; }'),
     ])
-    zip_build = add("build.zip", "ZIPFoundation in Frameworks", "PBXBuildFile", [
-        ("productRef", product_ref),
-    ])
+    package_refs = [readium_ref, zip_ref]
+    product_refs = []
+    framework_builds = []
+    for name, package in [("ReadiumZIPFoundation", zip_ref), ("ReadiumShared", readium_ref),
+                          ("ReadiumStreamer", readium_ref), ("ReadiumNavigator", readium_ref)]:
+        product = add("package.product." + name, name, "XCSwiftPackageProductDependency", [
+            ("package", package), ("productName", name),
+        ])
+        product_refs.append(product)
+        framework_builds.append(add("build.product." + name, name + " in Frameworks", "PBXBuildFile", [
+            ("productRef", product),
+        ]))
     add("phase.frameworks", "Frameworks", "PBXFrameworksBuildPhase", [
         ("buildActionMask", "2147483647"),
-        ("files", arr([zip_build])),
+        ("files", arr(framework_builds)),
         ("runOnlyForDeploymentPostprocessing", "0"),
     ])
     add("phase.sources", "Sources", "PBXSourcesBuildPhase", [
@@ -350,7 +363,7 @@ def create():
         ("buildRules", "()"), ("dependencies", arr([widget_dependency])),
         ("name", "Folio"), ("productName", "Folio"),
         ("productReference", app_ref), ("productType", '"com.apple.product-type.application"'),
-        ("packageProductDependencies", arr([product_ref])),
+        ("packageProductDependencies", arr(product_refs)),
     ])
     add("project", "Project object", "PBXProject", [
         ("attributes", f'{{ BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2700; TargetAttributes = {{ {uid("target")} = {{ CreatedOnToolsVersion = 27.2; }}; {uid("widget.target")} = {{ CreatedOnToolsVersion = 27.2; }}; }}; }}'),
@@ -361,7 +374,7 @@ def create():
         ("mainGroup", ref(root_group, "Root")),
         ("productRefGroup", ref(products_group, "Products")),
         ("projectDirPath", '""'), ("projectRoot", '""'),
-        ("packageReferences", arr([package_ref])),
+        ("packageReferences", arr(package_refs)),
         ("targets", arr([target_id, widget_target_id])),
     ])
 

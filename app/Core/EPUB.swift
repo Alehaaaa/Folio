@@ -3,7 +3,7 @@ import Foundation
 import AppKit
 #elseif os(iOS)
 import UIKit
-import ZIPFoundation
+import ReadiumZIPFoundation
 #endif
 import PDFKit
 
@@ -49,6 +49,28 @@ struct WebContent {
     var rtl: Bool
 }
 
+#if os(iOS)
+/// ReadiumZIPFoundation (Readium's fork, shared with the Readium reader) only has
+/// async calls. Folio packages and extracts books from synchronous code on
+/// background threads, so this waits for them there.
+private enum ZIPBridge {
+    private final class Outcome: @unchecked Sendable {
+        var error: Error?
+    }
+
+    static func wait(_ work: @escaping @Sendable () async throws -> Void) throws {
+        let outcome = Outcome()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            do { try await work() } catch { outcome.error = error }
+            done.signal()
+        }
+        done.wait()
+        if let error = outcome.error { throw error }
+    }
+}
+#endif
+
 enum Unzip {
     /// Finder and Apple Books sometimes expose an EPUB as an expanded folder.
     /// Repackage it so the library always stores a portable, conventional EPUB file.
@@ -62,10 +84,6 @@ enum Unzip {
         }
 
         #if os(iOS)
-        // EPUB requires the first ZIP entry to be the uncompressed "mimetype".
-        // ZIPFoundation's generic directory helper doesn't guarantee its order.
-        let archive = try Archive(url: destination, accessMode: .create)
-        try archive.addEntry(with: "mimetype", relativeTo: source, compressionMethod: .none)
         // Ask the enumerator for paths relative to the folder. Cutting a URL enumerator's
         // absolute paths by the folder's length breaks on iOS, where the app container can
         // be reported as /var/... for the folder and /private/var/... for its contents,
@@ -76,16 +94,22 @@ enum Unzip {
                 let parts = relative.split(separator: "/")
                 guard relative != "mimetype", !relative.isEmpty,
                       !parts.contains(where: { $0.hasPrefix(".") }) else { continue }
-                entries.append(relative)
+                // ZIP readers create parent folders from file entries; explicit folder
+                // entries add nothing and are where path mismatches surfaced.
+                let isDirectory = (try? source.appendingPathComponent(relative)
+                    .resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if !isDirectory { entries.append(relative) }
             }
         }
-        for entry in entries.sorted() {
-            let isDirectory = (try? source.appendingPathComponent(entry)
-                .resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            // ZIP readers create parent folders from file entries; explicit folder
-            // entries add nothing and are where path mismatches surfaced.
-            if isDirectory { continue }
-            try archive.addEntry(with: entry, relativeTo: source, compressionMethod: .deflate)
+        let files = entries.sorted()
+        try ZIPBridge.wait {
+            // EPUB requires the first ZIP entry to be the uncompressed "mimetype".
+            // ZIPFoundation's generic directory helper doesn't guarantee its order.
+            let archive = try await Archive(url: destination, accessMode: .create)
+            try await archive.addEntry(with: "mimetype", relativeTo: source, compressionMethod: .none)
+            for entry in files {
+                try await archive.addEntry(with: entry, relativeTo: source, compressionMethod: .deflate)
+            }
         }
         #else
         let entries = try fm.contentsOfDirectory(atPath: source.path).filter { $0 != "mimetype" }.sorted()
@@ -103,7 +127,7 @@ enum Unzip {
             throw NSError(domain: "Folio", code: 4, userInfo: [NSLocalizedDescriptionKey: "No image pages found in this comic folder."])
         }
         #if os(iOS)
-        try FileManager.default.zipItem(at: source, to: destination, shouldKeepParent: false)
+        try ZIPBridge.wait { try await FileManager.default.zipItem(at: source, to: destination, shouldKeepParent: false) }
         #else
         let entries = try FileManager.default.contentsOfDirectory(atPath: source.path).sorted()
         try zip(["-q", "-X", "-r", "-9", destination.path] + entries.map { "./" + $0 }, in: source)
@@ -131,7 +155,7 @@ enum Unzip {
         try? FileManager.default.removeItem(at: dest)
         try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
         #if os(iOS)
-        try FileManager.default.unzipItem(at: src, to: dest)
+        try ZIPBridge.wait { try await FileManager.default.unzipItem(at: src, to: dest) }
         #else
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

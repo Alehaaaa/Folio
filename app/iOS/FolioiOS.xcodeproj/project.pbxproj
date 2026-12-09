@@ -193,6 +193,10 @@
 			isa = PBXBuildFile;
 			fileRef = F7357FD203DCF6C664AB1B60 /* ReadingReferences.swift */;
 		};
+		C8468A3D411A3D3A046DC3B5 /* ReadiumReader.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 81775275E8C17B2F668A3004 /* ReadiumReader.swift */;
+		};
 		49CDA349739A877FCCCA0B16 /* Recap.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 5846D07528120A16D996F406 /* Recap.swift */;
@@ -466,9 +470,21 @@
 			isa = PBXBuildFile;
 			fileRef = 6778651345AB6133454A2513 /* AppIcon.icon */;
 		};
-		E3B9423679CC7944C7C80A63 /* ZIPFoundation in Frameworks */ = {
+		0DD02F544DB41038F9C6A57F /* ReadiumZIPFoundation in Frameworks */ = {
 			isa = PBXBuildFile;
-			productRef = 5D017AD0958347650D89D72B /* ZIPFoundation */;
+			productRef = 8BA1B5D368CDA4547859E412 /* ReadiumZIPFoundation */;
+		};
+		F8FFFCA83D3E4564843882DA /* ReadiumShared in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = BD55FDA3C72D750F9B94A0F9 /* ReadiumShared */;
+		};
+		830DC4CEF39FA0B03A31AA83 /* ReadiumStreamer in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = AE4E9CC30F497C3C58EDB985 /* ReadiumStreamer */;
+		};
+		640D8EC3A1D3269F5F8E8690 /* ReadiumNavigator in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = E4445AF7521BAD25C23E2EB3 /* ReadiumNavigator */;
 		};
 /* End PBXBuildFile section */
 /* Begin PBXContainerItemProxy section */
@@ -774,6 +790,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "Reader/ReadingReferences.swift";
+			sourceTree = "<group>";
+		};
+		81775275E8C17B2F668A3004 /* ReadiumReader.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Reader/ReadiumReader.swift";
 			sourceTree = "<group>";
 		};
 		5846D07528120A16D996F406 /* Recap.swift */ = {
@@ -1227,7 +1249,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E3B9423679CC7944C7C80A63 /* ZIPFoundation in Frameworks */,
+				0DD02F544DB41038F9C6A57F /* ReadiumZIPFoundation in Frameworks */,
+				F8FFFCA83D3E4564843882DA /* ReadiumShared in Frameworks */,
+				830DC4CEF39FA0B03A31AA83 /* ReadiumStreamer in Frameworks */,
+				640D8EC3A1D3269F5F8E8690 /* ReadiumNavigator in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1289,6 +1314,7 @@
 				E35F4353E707F1DDD6D3959B /* ReaderEngine.swift */,
 				1A3D57DD7DC1A33C07A37B0C /* ReaderView.swift */,
 				F7357FD203DCF6C664AB1B60 /* ReadingReferences.swift */,
+				81775275E8C17B2F668A3004 /* ReadiumReader.swift */,
 				5846D07528120A16D996F406 /* Recap.swift */,
 				2A504B95AC59B48868132330 /* Readability.swift */,
 				9DE35292E737A3199CAEBE32 /* SettingsPages.swift */,
@@ -1440,7 +1466,10 @@
 			productReference = EA5F0289F8499810961828F1 /* Folio.app */;
 			productType = "com.apple.product-type.application";
 			packageProductDependencies = (
-				5D017AD0958347650D89D72B /* ZIPFoundation */,
+				8BA1B5D368CDA4547859E412 /* ReadiumZIPFoundation */,
+				BD55FDA3C72D750F9B94A0F9 /* ReadiumShared */,
+				AE4E9CC30F497C3C58EDB985 /* ReadiumStreamer */,
+				E4445AF7521BAD25C23E2EB3 /* ReadiumNavigator */,
 			);
 		};
 /* End PBXNativeTarget section */
@@ -1458,6 +1487,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			packageReferences = (
+				B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */,
 				1828B0070DF55B9EEB358B5C /* XCRemoteSwiftPackageReference ZIPFoundation */,
 			);
 			targets = (
@@ -1541,6 +1571,7 @@
 				BEF89D1B6EBA744902460FE9 /* ReaderEngine.swift in Sources */,
 				9A0968DCE381E6C13E3F5FD4 /* ReaderView.swift in Sources */,
 				D5FE317A0068C762FD5657B3 /* ReadingReferences.swift in Sources */,
+				C8468A3D411A3D3A046DC3B5 /* ReadiumReader.swift in Sources */,
 				49CDA349739A877FCCCA0B16 /* Recap.swift in Sources */,
 				353668C263F8B73EC5F9B6C6 /* Readability.swift in Sources */,
 				1A3F1EC4342502EDA3EBAA13 /* SettingsPages.swift in Sources */,
@@ -1820,17 +1851,37 @@
 		};
 /* End XCConfigurationList section */
 /* Begin XCRemoteSwiftPackageReference section */
+		B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/readium/swift-toolkit.git";
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 3.11.1; };
+		};
 		1828B0070DF55B9EEB358B5C /* XCRemoteSwiftPackageReference ZIPFoundation */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
-			requirement = { kind = upToNextMajorVersion; minimumVersion = 0.9.18; };
+			repositoryURL = "https://github.com/readium/ZIPFoundation.git";
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 3.0.1; };
 		};
 /* End XCRemoteSwiftPackageReference section */
 /* Begin XCSwiftPackageProductDependency section */
-		5D017AD0958347650D89D72B /* ZIPFoundation */ = {
+		8BA1B5D368CDA4547859E412 /* ReadiumZIPFoundation */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 1828B0070DF55B9EEB358B5C /* XCRemoteSwiftPackageReference ZIPFoundation */;
-			productName = ZIPFoundation;
+			productName = ReadiumZIPFoundation;
+		};
+		BD55FDA3C72D750F9B94A0F9 /* ReadiumShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */;
+			productName = ReadiumShared;
+		};
+		AE4E9CC30F497C3C58EDB985 /* ReadiumStreamer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */;
+			productName = ReadiumStreamer;
+		};
+		E4445AF7521BAD25C23E2EB3 /* ReadiumNavigator */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B12633F68742032CA4DF78B8 /* XCRemoteSwiftPackageReference swift-toolkit */;
+			productName = ReadiumNavigator;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

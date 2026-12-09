@@ -36,6 +36,7 @@ struct FolioMobileReaderView: View {
     @State private var showDictionary = false
     @State private var showFact = false
     @State private var showRecap = false
+    @State private var showReadium = false
     @State private var showTranslation = false
     @State private var chooseTranslationLanguage = false
     @State private var translationSource = ""
@@ -135,6 +136,12 @@ struct FolioMobileReaderView: View {
                         }
                 }
             }
+        }
+        .fullScreenCover(isPresented: $showReadium, onDismiss: {
+            // Readium saved its own place: pick it up here.
+            if let position = book?.position { engine?.go(chapter: position.chapter, fraction: position.fraction) }
+        }) {
+            FolioReadiumReader(bookID: bookID) { showReadium = false }
         }
         .sheet(isPresented: $showRecap) {
             if let engine {
@@ -340,6 +347,12 @@ struct FolioMobileReaderView: View {
                     }
                     if engine != nil && FolioRecap.isAvailable {
                         Button("Recap So Far", systemImage: "sparkles") { showRecap = true }
+                    }
+                    if engine != nil && !(engine?.content.isComic ?? false) {
+                        Button("Open in Readium (Test)", systemImage: "flask") {
+                            savePosition()
+                            showReadium = true
+                        }
                     }
                     Divider()
                     Picker("Reading Mode", selection: Binding(
