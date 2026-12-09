@@ -841,7 +841,13 @@ final class HardcoverClient {
         guard let json = try? JSONDecoder().decode(JSON.self, from: data) else {
             throw HCError(message: "Hardcover sent an unexpected answer. Try again in a minute.", transient: true)
         }
-        if let msg = json["errors"].array.first?["message"].string { throw HCError(message: msg) }
+        if let msg = json["errors"].array.first?["message"].string {
+            // A field or argument the schema doesn't have shows up here: name the query,
+            // so a guessed field name is easy to find in Folio.log.
+            let operation = q.split(separator: "{").first.map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+            FolioLog.log("GraphQL error in \(operation.prefix(80)): \(msg)", "hardcover")
+            throw HCError(message: msg)
+        }
         if let msg = json["error"].string ?? json["message"].string { throw HCError(message: msg) }
         if let http, http.statusCode >= 400 {
             throw HCError(message: "Hardcover answered with error \(http.statusCode).")

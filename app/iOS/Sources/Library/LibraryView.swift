@@ -153,6 +153,7 @@ struct FolioMobileLibraryView: View {
                 ForEach(books) { book in
                     NavigationLink(value: book.id) {
                         FolioMobileBookTile(book: book, showsSeries: sorting == .series)
+                            .folioZoomSource(FolioZoom.id(book.id))
                     }
                     .buttonStyle(.plain)
                     .folioBookContextMenu(book)

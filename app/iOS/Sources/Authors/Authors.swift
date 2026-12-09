@@ -24,17 +24,31 @@ struct FolioMobileRatingsRoute: Hashable {
 extension View {
     /// Every page a book can lead to, registered once per navigation stack.
     func folioDetailDestinations() -> some View {
-        self
-            .navigationDestination(for: UUID.self) { FolioMobileBookDetail(bookID: $0) }
-            .navigationDestination(for: HCBook.self) { FolioMobileBookDetail(book: $0) }
-            .navigationDestination(for: FolioMobileAuthorRoute.self) { FolioMobileAuthorView(route: $0) }
-            .navigationDestination(for: FolioMobileSeriesRoute.self) { FolioMobileSeriesView(route: $0) }
+        modifier(FolioDetailDestinations())
+    }
+}
+
+private struct FolioDetailDestinations: ViewModifier {
+    @Namespace private var zoom
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.folioZoomNamespace, zoom)
+            .navigationDestination(for: UUID.self) {
+                FolioMobileBookDetail(bookID: $0).folioZoomDestination(FolioZoom.id($0), in: zoom)
+            }
+            .navigationDestination(for: HCBook.self) {
+                FolioMobileBookDetail(book: $0).folioZoomDestination(FolioZoom.id($0), in: zoom)
+            }
+            .navigationDestination(for: FolioMobileAuthorRoute.self) { FolioMobileAuthorView(route: $0).environment(\.folioZoomNamespace, zoom) }
+            .navigationDestination(for: FolioMobileSeriesRoute.self) { FolioMobileSeriesView(route: $0).environment(\.folioZoomNamespace, zoom) }
             .navigationDestination(for: FolioMobileRatingsRoute.self) { FolioMobileRatingsView(route: $0) }
-            .navigationDestination(for: FolioMobileListRoute.self) { FolioMobileListView(route: $0) }
-            .navigationDestination(for: FolioMobileListsRoute.self) { FolioMobileListsView(route: $0) }
+            .navigationDestination(for: FolioMobileListRoute.self) { FolioMobileListView(route: $0).environment(\.folioZoomNamespace, zoom) }
+            .navigationDestination(for: FolioMobileListsRoute.self) { FolioMobileListsView(route: $0).environment(\.folioZoomNamespace, zoom) }
             .navigationDestination(for: FolioMobileTopicRoute.self) { route in
                 FolioMobileDiscoverTopicPage(topic: route.topic, initial: route.initial,
                                              filters: FolioDiscoverFilters(sort: route.sort))
+                    .environment(\.folioZoomNamespace, zoom)
             }
     }
 }
@@ -361,6 +375,7 @@ struct FolioMobileAuthorView: View {
                         ForEach(localBooks) { book in
                             NavigationLink(value: book.id) {
                                 FolioMobileBookTile(book: book).frame(width: 118)
+                                    .folioZoomSource(FolioZoom.id(book.id))
                             }
                             .buttonStyle(.plain)
                             .folioBookContextMenu(book)

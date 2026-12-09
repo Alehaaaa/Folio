@@ -333,6 +333,7 @@ struct FolioMobileReadingActivity: View {
                                     .frame(width: 70, height: 100)
                                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                     .shadow(color: .black.opacity(0.12), radius: 4, x: 1, y: 3)
+                                    .folioZoomSource(FolioZoom.id(book.id))
                             }
                             .buttonStyle(.plain)
                             .folioBookContextMenu(book)

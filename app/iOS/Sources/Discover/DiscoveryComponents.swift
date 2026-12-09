@@ -39,6 +39,7 @@ struct FolioMobileRemoteBookTile: View {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .strokeBorder(.primary.opacity(0.07), lineWidth: 0.7)
                 }
+                .folioZoomSource(FolioZoom.id(original))
                 // A long press lifts the cover alone, as it is, over the blurred screen.
                 .modifier(FolioCoverMenuShape())
                 #if os(iOS)

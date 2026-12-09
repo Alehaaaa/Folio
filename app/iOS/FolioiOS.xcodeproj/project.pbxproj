@@ -25,6 +25,10 @@
 			isa = PBXBuildFile;
 			fileRef = F9811D705C8D9658FCBA6E92 /* RootView.swift */;
 		};
+		32FE68A2F302F3599C38FFD1 /* Stores.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = D12C47263BD1B9C1522C87EA /* Stores.swift */;
+		};
 		8AF602E8E658FF30F2F40BA4 /* SystemIntegration.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 66A9D077685D444455116220 /* SystemIntegration.swift */;
@@ -244,6 +248,10 @@
 		2AB2E1A54D9E723AAB40D15C /* Theme.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 434F9249865726C2D5E72951 /* Theme.swift */;
+		};
+		6DDEA4CDFC0BB5432C098DE6 /* ZoomTransition.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = C4E7D58F3F430A0BCD0924AD /* ZoomTransition.swift */;
 		};
 		00607702A2A7102871FFCCB6 /* AutomaticEPUBChoice.swift in Sources */ = {
 			isa = PBXBuildFile;
@@ -506,6 +514,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "App/RootView.swift";
+			sourceTree = "<group>";
+		};
+		D12C47263BD1B9C1522C87EA /* Stores.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "App/Stores.swift";
 			sourceTree = "<group>";
 		};
 		66A9D077685D444455116220 /* SystemIntegration.swift */ = {
@@ -836,6 +850,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "Theme/Theme.swift";
+			sourceTree = "<group>";
+		};
+		C4E7D58F3F430A0BCD0924AD /* ZoomTransition.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Theme/ZoomTransition.swift";
 			sourceTree = "<group>";
 		};
 		7DEAC109FE807F9DFAB69282 /* AutomaticEPUBChoice.swift */ = {
@@ -1207,6 +1227,7 @@
 				AC48F6CF7B9146724F2FCDBE /* FolioiOSApp.swift */,
 				EFB21B86EAF787EA99B13DBB /* Onboarding.swift */,
 				F9811D705C8D9658FCBA6E92 /* RootView.swift */,
+				D12C47263BD1B9C1522C87EA /* Stores.swift */,
 				66A9D077685D444455116220 /* SystemIntegration.swift */,
 				221079180292496D7A20C361 /* Updates.swift */,
 				7382E2084AEEB2D8DC5A61AB /* XMLCompat.swift */,
@@ -1262,6 +1283,7 @@
 				AFC32C8787423C83888CCD73 /* Rows.swift */,
 				97077909ADF8A9809A7F4533 /* TabHeader.swift */,
 				434F9249865726C2D5E72951 /* Theme.swift */,
+				C4E7D58F3F430A0BCD0924AD /* ZoomTransition.swift */,
 			);
 			name = "iOS Sources";
 			path = Sources;
@@ -1454,6 +1476,7 @@
 				876F457275378DEEB95381B5 /* FolioiOSApp.swift in Sources */,
 				CE2D3FD6BA967757F08240BF /* Onboarding.swift in Sources */,
 				D31B94BABBABAD19BFFB95D3 /* RootView.swift in Sources */,
+				32FE68A2F302F3599C38FFD1 /* Stores.swift in Sources */,
 				8AF602E8E658FF30F2F40BA4 /* SystemIntegration.swift in Sources */,
 				00FE8BF0AB461922F992F05B /* Updates.swift in Sources */,
 				DEA24F2D321893074EAC400F /* XMLCompat.swift in Sources */,
@@ -1509,6 +1532,7 @@
 				09B8F2BD1E3ABCB968185D4E /* Rows.swift in Sources */,
 				12860D0B2DE14644F01C19D8 /* TabHeader.swift in Sources */,
 				2AB2E1A54D9E723AAB40D15C /* Theme.swift in Sources */,
+				6DDEA4CDFC0BB5432C098DE6 /* ZoomTransition.swift in Sources */,
 				00607702A2A7102871FFCCB6 /* AutomaticEPUBChoice.swift in Sources */,
 				6C774D99808ABAA6FBB4B3ED /* BookAutoMatch.swift in Sources */,
 				AA94AF26D4841C3B08B0B985 /* CloudSync.swift in Sources */,

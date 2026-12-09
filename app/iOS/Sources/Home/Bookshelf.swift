@@ -434,9 +434,9 @@ struct FolioMobileBookshelf: View {
             .opacity(held?.id == item.id ? 0 : 1)
         switch item.source {
         case .library(let id):
-            NavigationLink(value: id) { label }
+            NavigationLink(value: id) { label.folioZoomSource(FolioZoom.id(id)) }
         case .remote(let book):
-            NavigationLink(value: book) { label }
+            NavigationLink(value: book) { label.folioZoomSource(FolioZoom.id(book)) }
         }
     }
 
