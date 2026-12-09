@@ -58,6 +58,8 @@ jobs:
           python3 checks/check-dns-coverage.py
           swiftc -swift-version 5 app/Core/WebText.swift checks/test-html-entities.swift -o /tmp/folio-html-entities
           /tmp/folio-html-entities
+          swiftc -swift-version 5 checks/test-js-promise-bridge.swift -o /tmp/folio-js-promise-bridge
+          /tmp/folio-js-promise-bridge
 
       - name: Build unsigned IPA
         run: app/iOS/build-ipa.sh
