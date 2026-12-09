@@ -292,7 +292,6 @@ struct FolioMobileEditDetails: View {
             }
             .task { await start() }
         }
-        .folioCoverPeekHost()
     }
 
     // MARK: Sections
@@ -352,11 +351,7 @@ struct FolioMobileEditDetails: View {
             .overlay { ring(selected) }
             .contentShape(Rectangle())
             .onTapGesture(perform: choose)
-            .onLongPressGesture(minimumDuration: 0.3, maximumDistance: 8) {
-                FolioCoverPeek.shared.show(fileURL: fileURL, remoteURL: remoteURL)
-            } onPressingChanged: { pressing in
-                if !pressing { FolioCoverPeek.shared.hide() }
-            }
+            .folioCoverPeek(fileURL: fileURL, remoteURL: remoteURL)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

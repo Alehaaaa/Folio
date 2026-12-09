@@ -134,6 +134,41 @@ final class FolioImageCache: @unchecked Sendable {
         return image
     }
 
+    /// Covers shown large (the hold-to-inspect preview): a few at full detail,
+    /// in memory only, so the 600-pixel copies stay the only ones on disk.
+    private let large: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 6
+        return cache
+    }()
+
+    /// Longest side kept for a cover shown large: sharp on a 3x phone, small
+    /// enough that the context-menu preview doesn't stall on a huge original.
+    static let largePixels = 1600
+
+    /// The large copy, if it's already in memory.
+    func largeInMemory(fileURL: URL?, remoteURL: URL?) -> UIImage? {
+        guard let key = (fileURL?.path ?? remoteURL?.absoluteString) as NSString? else { return nil }
+        return large.object(forKey: key)
+    }
+
+    /// The cover at preview size: from the library file when there is one, else downloaded.
+    func loadLarge(fileURL: URL?, remoteURL: URL?) async -> UIImage? {
+        guard let key = (fileURL?.path ?? remoteURL?.absoluteString) as NSString? else { return nil }
+        if let image = large.object(forKey: key) { return image }
+        let image: UIImage? = await Task.detached(priority: .userInitiated) {
+            if let fileURL, let data = try? Data(contentsOf: fileURL) {
+                return Self.thumbnail(data, maxPixels: Self.largePixels)
+            }
+            guard let remoteURL, remoteURL.pathExtension.lowercased() != "svg",
+                  let (data, response) = try? await self.fetch(remoteURL, urgent: true),
+                  (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { return nil }
+            return Self.thumbnail(data, maxPixels: Self.largePixels)
+        }.value
+        if let image { large.setObject(image, forKey: key) }
+        return image
+    }
+
     /// Downloads covers before their rows scroll into view, a few at a time, so
     /// they are already on disk when shown. Covers saved before are skipped.
     func prefetch(_ urls: [URL]) {
