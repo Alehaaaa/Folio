@@ -403,7 +403,7 @@ final class SourceRuntime: @unchecked Sendable {
         folio.setObject(decodeHTML, forKeyedSubscript: "decodeHTML" as NSString)
         if let bridge = hardcoverBridge {
             let hardcover: @convention(block) (String, String) -> String? = { query, variables in
-                Self.waitFor(seconds: 90) { await bridge(query, variables) } ?? nil
+                Self.waitFor(seconds: 90) { await bridge(query, variables) }
             }
             folio.setObject(hardcover, forKeyedSubscript: "hardcover" as NSString)
             let hardcoverAsync: @convention(block) (String, String) -> JSValue? = { [weak self] query, variables in
@@ -464,8 +464,8 @@ final class SourceRuntime: @unchecked Sendable {
 
     /// Runs async work from a synchronous bridge, waiting at most `seconds`.
     /// Only for extension queues, never the main thread.
-    private static func waitFor<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () async -> T) -> T? {
-        final class Box: @unchecked Sendable { var value: T? }
+    private static func waitFor(seconds: Double, _ work: @escaping @Sendable () async -> String?) -> String? {
+        final class Box: @unchecked Sendable { var value: String? }
         let box = Box()
         let done = DispatchSemaphore(value: 0)
         Task.detached {
