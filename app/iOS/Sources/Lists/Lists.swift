@@ -13,7 +13,7 @@ struct FolioMobileListsRoute: Hashable {
     var bookID: Int? = nil
     var initial: [HCList] = []
 
-    static let browse = FolioMobileListsRoute(title: "Lists")
+    static let browse = FolioMobileListsRoute(title: String(localized: "Lists"))
 }
 
 // MARK: - Store
@@ -202,7 +202,7 @@ struct FolioMobileFeaturedListsRow: View {
     var body: some View {
         Group {
             if !store.featured.isEmpty {
-                FolioMobileListsStrip(title: "Lists", route: .browse, lists: store.featured)
+                FolioMobileListsStrip(title: String(localized: "Lists"), route: .browse, lists: store.featured)
             }
         }
         .task(id: hardcover.isConnected) { await store.loadFeatured(hardcover) }
@@ -219,8 +219,8 @@ struct FolioMobileBookListsRow: View {
         Group {
             if let lists = store.byBook[bookID], !lists.isEmpty {
                 FolioMobileListsStrip(
-                    title: "Lists with this book",
-                    route: FolioMobileListsRoute(title: "Lists with this book", bookID: bookID, initial: lists),
+                    title: String(localized: "Lists with this book"),
+                    route: FolioMobileListsRoute(title: String(localized: "Lists with this book"), bookID: bookID, initial: lists),
                     lists: lists
                 )
             }

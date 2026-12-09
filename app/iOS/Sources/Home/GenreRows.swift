@@ -86,7 +86,7 @@ struct FolioMobileHomeGenreRows: View {
         Group {
             let picks = fresh(model.picks).prefix(15)
             if picks.count >= 3 {
-                FolioMobileRow(title: "From your shelves") {
+                FolioMobileRow(title: String(localized: "From your shelves")) {
                     ForEach(Array(picks)) { book in
                         FolioMobileRemoteBookTile(book: book, width: tileWidth)
                     }

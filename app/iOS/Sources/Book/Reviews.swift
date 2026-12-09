@@ -143,9 +143,9 @@ struct FolioMobileRatingsView: View {
                         .folioCard(cornerRadius: FolioTheme.panelRadius)
                     if let readers = stats.readersCount, readers > 0 {
                         HStack(spacing: 0) {
-                            stat(readers, "readers")
-                            if let read = stats.readCount, read > 0 { stat(read, "finished") }
-                            if let n = stats.reviewsCount, n > 0 { stat(n, "reviews") }
+                            stat(readers, String(localized: "readers"))
+                            if let read = stats.readCount, read > 0 { stat(read, String(localized: "finished")) }
+                            if let n = stats.reviewsCount, n > 0 { stat(n, String(localized: "reviews")) }
                         }
                     }
                 } else if loading {

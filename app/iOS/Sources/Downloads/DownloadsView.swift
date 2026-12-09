@@ -72,10 +72,10 @@ struct FolioMobileDownloadsView: View {
                     .frame(maxWidth: .infinity, minHeight: 250)
                 } else {
                     if !active.isEmpty {
-                        downloadSection("In Progress", symbol: "arrow.down.circle", jobs: active)
+                        downloadSection(String(localized: "In Progress"), symbol: "arrow.down.circle", jobs: active)
                     }
                     if !failed.isEmpty {
-                        downloadSection("Needs Attention", symbol: "exclamationmark.triangle", jobs: failed)
+                        downloadSection(String(localized: "Needs Attention"), symbol: "exclamationmark.triangle", jobs: failed)
                     }
                     if active.isEmpty && failed.isEmpty {
                         Label("No active downloads", systemImage: "checkmark.circle")
@@ -96,7 +96,7 @@ struct FolioMobileDownloadsView: View {
         .folioScreen()
         .folioPageHeader("Downloads") {
             if !history.isEmpty {
-                FolioHeaderIcon(symbol: "trash", label: "Clear History") {
+                FolioHeaderIcon(symbol: "trash", label: String(localized: "Clear History")) {
                     downloads.clearHistory()
                 }
                 .accessibilityIdentifier("folio.downloads.clearHistory")
@@ -325,16 +325,16 @@ struct FolioMobileDownloadsView: View {
     @ViewBuilder
     private func tilePrimaryAction(for job: DownloadJob) -> some View {
         if job.stage == .completed, let id = job.importedBookID, library.book(id) != nil {
-            FolioGlassButton(title: "Read", systemImage: "book.fill", prominent: true, fullWidth: true) {
+            FolioGlassButton(title: String(localized: "Read"), systemImage: "book.fill", prominent: true, fullWidth: true) {
                 navigation.read(id)
             }
             .accessibilityIdentifier("folio.downloads.read.\(job.id.uuidString)")
         } else if downloads.canRetry(job) && !job.stage.isActive {
-            FolioGlassButton(title: "Retry", systemImage: "arrow.clockwise", prominent: job.stage == .failed, fullWidth: true) {
+            FolioGlassButton(title: String(localized: "Retry"), systemImage: "arrow.clockwise", prominent: job.stage == .failed, fullWidth: true) {
                 downloads.retry(job.id)
             }
         } else {
-            FolioGlassButton(title: "Details", systemImage: "info.circle", fullWidth: true) {
+            FolioGlassButton(title: String(localized: "Details"), systemImage: "info.circle", fullWidth: true) {
                 selectedJob = SelectedDownloadJob(id: job.id)
             }
         }
@@ -448,11 +448,11 @@ struct FolioMobileDownloadsView: View {
     @ViewBuilder
     private func primaryAction(for job: DownloadJob) -> some View {
         if job.stage.isActive {
-            FolioGlassButton(title: "Cancel", systemImage: "xmark", fullWidth: true) {
+            FolioGlassButton(title: String(localized: "Cancel"), systemImage: "xmark", fullWidth: true) {
                 downloads.cancel(job.id)
             }
         } else if job.stage == .completed, let id = job.importedBookID, library.book(id) != nil {
-            FolioGlassButton(title: "Read Now", systemImage: "book.fill", prominent: true, fullWidth: true) {
+            FolioGlassButton(title: String(localized: "Read Now"), systemImage: "book.fill", prominent: true, fullWidth: true) {
                 selectedJob = nil
                 navigation.read(id)
             }
@@ -463,7 +463,7 @@ struct FolioMobileDownloadsView: View {
                 downloads.retry(job.id)
             }
         } else {
-            FolioGlassButton(title: "Choose Source", systemImage: "list.bullet", fullWidth: true) {
+            FolioGlassButton(title: String(localized: "Choose Source"), systemImage: "list.bullet", fullWidth: true) {
                 detailRoute = .chooseSource(job.id)
             }
         }

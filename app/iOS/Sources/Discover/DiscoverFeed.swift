@@ -32,29 +32,29 @@ enum FolioDiscoverCatalog {
     private static func genre(_ name: String) -> FolioDiscoverTopic { .init(kind: .genre(name), title: name) }
 
     static let groups: [FolioDiscoverGroup] = [
-        FolioDiscoverGroup(title: "Highlights", topics: [
-            .init(kind: .trending, title: "Trending now"),
-            .init(kind: .mostReadWeek, title: "Most read this week"),
-            .init(kind: .newThisMonth, title: "New this month"),
-            .init(kind: .newThisYear, title: "New this year"),
-            .init(kind: .acclaimed, title: "Acclaimed"),
-            .init(kind: .popular, title: "All-time favorites"),
-            .init(kind: .shortReads, title: "Short reads"),
-            .init(kind: .longReads, title: "Epic reads")
+        FolioDiscoverGroup(title: String(localized: "Highlights"), topics: [
+            .init(kind: .trending, title: String(localized: "Trending now")),
+            .init(kind: .mostReadWeek, title: String(localized: "Most read this week")),
+            .init(kind: .newThisMonth, title: String(localized: "New this month")),
+            .init(kind: .newThisYear, title: String(localized: "New this year")),
+            .init(kind: .acclaimed, title: String(localized: "Acclaimed")),
+            .init(kind: .popular, title: String(localized: "All-time favorites")),
+            .init(kind: .shortReads, title: String(localized: "Short reads")),
+            .init(kind: .longReads, title: String(localized: "Epic reads"))
         ]),
-        FolioDiscoverGroup(title: "Fiction", topics: [
+        FolioDiscoverGroup(title: String(localized: "Fiction"), topics: [
             "Fantasy", "Science Fiction", "Mystery", "Thriller", "Romance", "Historical Fiction",
             "Horror", "Literary Fiction", "Young Adult", "Classics", "Graphic Novels"
         ].map(genre)),
-        FolioDiscoverGroup(title: "Nonfiction", topics: [
+        FolioDiscoverGroup(title: String(localized: "Nonfiction"), topics: [
             "Nonfiction", "Biography", "History", "Science", "Self Help", "Philosophy", "Poetry"
         ].map(genre)),
-        FolioDiscoverGroup(title: "By era", topics: [
+        FolioDiscoverGroup(title: String(localized: "By era"), topics: [
             .init(kind: .years(from: 2020, to: nil), title: "2020s"),
             .init(kind: .years(from: 2010, to: 2020), title: "2010s"),
             .init(kind: .years(from: 2000, to: 2010), title: "2000s"),
             .init(kind: .years(from: 1900, to: 2000), title: "20th century"),
-            .init(kind: .years(from: nil, to: 1900), title: "Before 1900")
+            .init(kind: .years(from: nil, to: 1900), title: String(localized: "Before 1900"))
         ], showsRows: false)
     ]
 

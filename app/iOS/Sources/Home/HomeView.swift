@@ -62,7 +62,7 @@ struct FolioMobileHomeView: View {
                 remoteShelfRow("Want to read", entries: shelfEntries(.wantToRead), status: .wantToRead)
                 let forYou = FolioReadBooks.shared.unread(discovery.byYourAuthors)
                 if !forYou.isEmpty {
-                    section("For you") {
+                    section(String(localized: "For you")) {
                         ForEach(forYou) { book in
                             FolioMobileRemoteBookTile(book: book, width: min(tileWidth, 180))
                         }
@@ -144,7 +144,7 @@ struct FolioMobileHomeView: View {
                     .accessibilityLabel("Folio")
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                iconButton("plus", label: "Import books", action: showImporter)
+                iconButton("plus", label: String(localized: "Import books"), action: showImporter)
                 FolioMobileGoalRingsButton { showingGoals = true }
             }
             Text(store.books.isEmpty ? "A little room for every story." : "A little room for your next chapter.")
@@ -171,7 +171,7 @@ struct FolioMobileHomeView: View {
                 .font(.body)
                 .foregroundStyle(FolioTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            FolioGlassButton(title: "Import Books", systemImage: "plus", prominent: true, action: showImporter)
+            FolioGlassButton(title: String(localized: "Import Books"), systemImage: "plus", prominent: true, action: showImporter)
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)

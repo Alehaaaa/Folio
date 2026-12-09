@@ -97,7 +97,7 @@ struct FolioMobileOnboardingView: View {
                         headline: "Your library starts here.",
                         description: "Import your own books from Files. Add catalogue metadata and search connected sources later."
                     ) {
-                        FolioGlassButton(title: "Import Your First Book",
+                        FolioGlassButton(title: String(localized: "Import Your First Book"),
                                          systemImage: "plus",
                                          prominent: true,
                                          fullWidth: true) {

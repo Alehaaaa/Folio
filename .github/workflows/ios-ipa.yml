@@ -63,6 +63,11 @@ jobs:
           xcodebuild -exportLocalizations -project FolioiOS.xcodeproj -localizationPath "$RUNNER_TEMP/loc" \
             -exportLanguage en -sdk iphoneos CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/export.log" 2>&1 || tail -40 "$RUNNER_TEMP/export.log"
           ls -R "$RUNNER_TEMP/loc" | head -20
+          for f in "$RUNNER_TEMP"/loc/en.xcloc/Source\ Contents/Resources/*.xcstrings "$RUNNER_TEMP"/loc/en.xcloc/Source\ Contents/WidgetExtension/*.xcstrings; do
+            [ -f "$f" ] || continue
+            echo "LOCFILE $(basename "$f")"
+            python3 -c "import json,sys; d=json.load(open(sys.argv[1])); [print('LOCKEY', json.dumps(k, ensure_ascii=False), json.dumps(v.get('comment',''), ensure_ascii=False)) for k,v in sorted(d['strings'].items())]" "$f"
+          done
 
       - uses: actions/upload-artifact@v4
         if: github.ref != 'refs/heads/main'

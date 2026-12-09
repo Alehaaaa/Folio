@@ -311,7 +311,7 @@ struct FolioMobileSavedSeriesRow: View {
 
     var body: some View {
         if !saved.items.isEmpty {
-            FolioMobileRow(title: "Your series") {
+            FolioMobileRow(title: String(localized: "Your series")) {
                 ForEach(saved.items) { item in
                     NavigationLink(value: FolioMobileSeriesRoute(id: item.id, name: item.name, currentBookID: nil)) {
                         VStack(alignment: .leading, spacing: 6) {

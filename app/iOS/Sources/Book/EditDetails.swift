@@ -314,7 +314,7 @@ struct FolioMobileEditDetails: View {
             // horizontal swipe, so the strip couldn't scroll.
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
-                    coverChoice(selected: cover == nil, label: "Keep the current cover",
+                    coverChoice(selected: cover == nil, label: String(localized: "Keep the current cover"),
                                 fileURL: localBook.flatMap { library.coverURL($0) }, remoteURL: currentCoverURL,
                                 choose: { cover = nil }) {
                         if let localBook {

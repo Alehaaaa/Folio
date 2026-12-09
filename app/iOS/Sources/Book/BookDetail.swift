@@ -1543,7 +1543,7 @@ struct FolioMobileBookDetail: View {
             }
         }
         if !alike.isEmpty {
-            FolioMobileRow(title: "More like this") {
+            FolioMobileRow(title: String(localized: "More like this")) {
                 ForEach(Array(alike)) { book in
                     FolioMobileRemoteBookTile(book: book, width: 118)
                 }

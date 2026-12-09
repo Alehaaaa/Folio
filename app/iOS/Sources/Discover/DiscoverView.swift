@@ -23,7 +23,7 @@ struct FolioMobileDiscoverView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 34) {
                 VStack(alignment: .leading, spacing: 16) {
-                    FolioTabHeader(title: "Discover") { EmptyView() }
+                    FolioTabHeader(title: String(localized: "Discover")) { EmptyView() }
                     if hardcover.isConnected {
                         FolioSearchField(text: $query, prompt: "Titles, authors or series")
                     }
@@ -140,7 +140,7 @@ struct FolioMobileDiscoverView: View {
             ContentUnavailableView.search(text: searchText)
         } else {
             FolioMobileRemoteBookGridSection(
-                title: "Results",
+                title: String(localized: "Results"),
                 books: FolioReadBooks.shared.unread(FolioMobileDiscoverySections.unique(searchHits), recommendations: false)
             )
         }

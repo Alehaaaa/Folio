@@ -62,7 +62,7 @@ struct FolioMobileLibraryView: View {
                         .foregroundStyle(FolioTheme.ink)
                         .accessibilityLabel("Filter and Sort")
                     }
-                    FolioHeaderIcon(symbol: "plus", label: "Import books", action: showImporter)
+                    FolioHeaderIcon(symbol: "plus", label: String(localized: "Import books"), action: showImporter)
                 }
                 .padding(.horizontal, 20)
 

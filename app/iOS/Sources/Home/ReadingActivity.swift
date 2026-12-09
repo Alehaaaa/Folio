@@ -266,7 +266,7 @@ struct FolioMobileReadingActivity: View {
         }
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                heading("This Week")
+                heading(String(localized: "This Week"))
                 Spacer()
                 Text(selected.map { "\($0.date.formatted(.dateTime.weekday(.wide))): \(Int($0.minutes.rounded())) min" }
                      ?? "\(Int(days.map(\.minutes).reduce(0, +).rounded())) min")
@@ -376,7 +376,7 @@ struct FolioMobileReadingActivity: View {
 
     private var goals: some View {
         VStack(alignment: .leading, spacing: 10) {
-            heading("Goals")
+            heading(String(localized: "Goals"))
             VStack(spacing: 0) {
                 Stepper("Daily: \(store.data.goals.dailyMinutes) min", value: Binding(
                     get: { store.data.goals.dailyMinutes },
