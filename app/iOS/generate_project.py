@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT / "FolioiOS.xcodeproj"
-APP_VERSION = "1.0.162"
-BUILD_VERSION = "163"
+APP_VERSION = "1.0.163"
+BUILD_VERSION = "164"
 # Every file in app/Core is shared by the iOS app, the Mac app and (WidgetShared) the widget.
 SHARED = sorted(p.stem for p in (ROOT.parent / "Core").glob("*.swift"))
 
@@ -158,6 +158,10 @@ def create():
         ("lastKnownFileType", "text.json.xcstrings"), ("path", "Localizable.xcstrings"),
         ("sourceTree", '"<group>"'),
     ])
+    infostrings_ref = add("infostrings", "InfoPlist.xcstrings", "PBXFileReference", [
+        ("lastKnownFileType", "text.json.xcstrings"), ("path", "InfoPlist.xcstrings"),
+        ("sourceTree", '"<group>"'),
+    ])
     info_ref = add("info", "Info.plist", "PBXFileReference", [
         ("lastKnownFileType", "text.plist.xml"), ("path", "Info.plist"),
         ("sourceTree", '"<group>"'),
@@ -171,6 +175,8 @@ def create():
         ("widget.source", "FolioWidgets.swift", "sourcecode.swift"),
         ("widget.info", "Info.plist", "text.plist.xml"),
         ("widget.entitlements", "FolioWidgets.entitlements", "text.plist.xml"),
+        ("widget.strings", "Localizable.xcstrings", "text.json.xcstrings"),
+        ("widget.infostrings", "InfoPlist.xcstrings", "text.json.xcstrings"),
     ]:
         widget_files.append(add(key, label, "PBXFileReference", [
             ("lastKnownFileType", kind), ("path", label),
@@ -221,6 +227,17 @@ def create():
     strings_build = add("build.strings", "Localizable.xcstrings in Resources", "PBXBuildFile", [
         ("fileRef", strings_ref),
     ])
+    infostrings_build = add("build.infostrings", "InfoPlist.xcstrings in Resources", "PBXBuildFile", [
+        ("fileRef", infostrings_ref),
+    ])
+    widget_resource_builds = [
+        add("build.widget.strings", "Localizable.xcstrings in Widget Resources", "PBXBuildFile", [
+            ("fileRef", widget_files[3]),
+        ]),
+        add("build.widget.infostrings", "InfoPlist.xcstrings in Widget Resources", "PBXBuildFile", [
+            ("fileRef", widget_files[4]),
+        ]),
+    ]
     icon_build = add("build.appicon", "AppIcon.icon in Resources", "PBXBuildFile", [
         ("fileRef", icon_ref),
     ])
@@ -259,12 +276,17 @@ def create():
     ])
     add("phase.resources", "Resources", "PBXResourcesBuildPhase", [
         ("buildActionMask", "2147483647"),
-        ("files", arr([asset_build, icon_build, strings_build] + js_builds)),
+        ("files", arr([asset_build, icon_build, strings_build, infostrings_build] + js_builds)),
         ("runOnlyForDeploymentPostprocessing", "0"),
     ])
     add("phase.widget.sources", "Widget Sources", "PBXSourcesBuildPhase", [
         ("buildActionMask", "2147483647"),
         ("files", arr(widget_source_builds)),
+        ("runOnlyForDeploymentPostprocessing", "0"),
+    ])
+    add("phase.widget.resources", "Widget Resources", "PBXResourcesBuildPhase", [
+        ("buildActionMask", "2147483647"),
+        ("files", arr(widget_resource_builds)),
         ("runOnlyForDeploymentPostprocessing", "0"),
     ])
     add("phase.widget.frameworks", "Widget Frameworks", "PBXFrameworksBuildPhase", [
@@ -289,7 +311,7 @@ def create():
         ("path", "../Core"), ("sourceTree", '"<group>"'),
     ])
     add(resource_group, "Resources", "PBXGroup", [
-        ("children", arr([info_ref, app_entitlements_ref, catalog_ref, icon_ref, strings_ref] + js_refs)),
+        ("children", arr([info_ref, app_entitlements_ref, catalog_ref, icon_ref, strings_ref, infostrings_ref] + js_refs)),
         ("path", "Resources"), ("sourceTree", '"<group>"'),
     ])
     widget_group = "group.widget"
@@ -340,7 +362,8 @@ def create():
     widget_target_id = add("widget.target", "FolioWidgets", "PBXNativeTarget", [
         ("buildConfigurationList", ref("config.list.widget", "Widget build configuration list")),
         ("buildPhases", arr([ref("phase.widget.sources", "Widget Sources"),
-                             ref("phase.widget.frameworks", "Widget Frameworks")])),
+                             ref("phase.widget.frameworks", "Widget Frameworks"),
+                             ref("phase.widget.resources", "Widget Resources")])),
         ("buildRules", "()"), ("dependencies", "()"),
         ("name", "FolioWidgets"), ("productName", "FolioWidgets"),
         ("productReference", widget_app_ref),

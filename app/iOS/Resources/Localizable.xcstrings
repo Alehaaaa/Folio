@@ -1,6 +1,630 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ books": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ llibres"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ libros"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ livres"
+          }
+        }
+      }
+    },
+    "%@ downloads": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ baixades"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ descargas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ téléchargements"
+          }
+        }
+      }
+    },
+    "%@ editions": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ edicions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ediciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ éditions"
+          }
+        }
+      }
+    },
+    "%@ of 5 stars": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de 5 estrelles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de 5 estrellas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sur 5 étoiles"
+          }
+        }
+      }
+    },
+    "%@ out of 5 stars": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de 5 estrelles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de 5 estrellas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sur 5 étoiles"
+          }
+        }
+      }
+    },
+    "%@ provider-reported downloads": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ baixades segons el proveïdor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ descargas según el proveedor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ téléchargements selon le fournisseur"
+          }
+        }
+      }
+    },
+    "%@ theme": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tema %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tema %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thème %@"
+          }
+        }
+      }
+    },
+    "%@: %lld min": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %lld min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %lld min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ : %lld min"
+          }
+        }
+      }
+    },
+    "%lld at once": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld alhora"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld a la vez"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld à la fois"
+          }
+        }
+      }
+    },
+    "%lld books": {
+      "localizations": {
+        "ca": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld llibre"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld llibres"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld book"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld books"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld libro"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld libros"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld livre"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld livres"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
+    "%lld more": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld més"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de plus"
+          }
+        }
+      }
+    },
+    "%lld more books": {
+      "localizations": {
+        "ca": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld llibre més"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld llibres més"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more book"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more books"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld libro más"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld libros más"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld livre de plus"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld livres de plus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld percent": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld per cent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld por ciento"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pour cent"
+          }
+        }
+      }
+    },
+    "%lld pt": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        }
+      }
+    },
+    "%lld shelves": {
+      "localizations": {
+        "ca": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld prestatge"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld prestatges"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld shelf"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld shelves"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld estantería"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld estanterías"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld étagère"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld étagères"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld source%@ could not complete the search. See the source errors below.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No s'ha pogut completar la cerca a %lld font%@. Consulta els errors de les fonts a sota."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo completar la búsqueda en %lld fuente%@. Consulta los errores de las fuentes abajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La recherche n'a pas pu aboutir dans %lld source%@. Consultez les erreurs des sources ci-dessous."
+          }
+        }
+      }
+    },
+    "%lld stars, %lld percent": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld estrelles, %lld per cent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld estrellas, %lld por ciento"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld étoiles, %lld pour cent"
+          }
+        }
+      }
+    },
+    "1 book": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 llibre"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 libro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 livre"
+          }
+        }
+      }
+    },
+    "1 more book": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 llibre més"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 libro más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 livre de plus"
+          }
+        }
+      }
+    },
+    "1 shelf": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 prestatge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 étagère"
+          }
+        }
+      }
+    },
     "2000s": {
       "localizations": {
         "ca": {
@@ -107,6 +731,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Un bon livre a besoin d'espace pour respirer. Ajustez la police et l'espacement jusqu'à ce que chaque page se lise sans effort."
+          }
+        }
+      }
+    },
+    "A little room for every story.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un petit racó per a cada història."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un pequeño rincón para cada historia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un petit coin pour chaque histoire."
+          }
+        }
+      }
+    },
+    "A little room for your next chapter.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un petit racó per al teu proper capítol."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un pequeño rincón para tu próximo capítulo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un petit coin pour votre prochain chapitre."
+          }
+        }
+      }
+    },
+    "A reader": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un lector"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un lector"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un lecteur"
           }
         }
       }
@@ -221,6 +911,28 @@
         }
       }
     },
+    "Actions for %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accions per a %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acciones para %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions pour %@"
+          }
+        }
+      }
+    },
     "Activity": {
       "localizations": {
         "ca": {
@@ -327,6 +1039,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajouter à l'étagère"
+          }
+        }
+      }
+    },
+    "Added to Downloads": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afegit a Baixades"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadido a Descargas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouté aux téléchargements"
           }
         }
       }
@@ -661,6 +1395,28 @@
         }
       }
     },
+    "Asking %@…": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntant a %@…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntando a %@…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrogation de %@…"
+          }
+        }
+      }
+    },
     "Author": {
       "localizations": {
         "ca": {
@@ -727,6 +1483,50 @@
         }
       }
     },
+    "Automatic (%@)": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automàtic (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático (%@)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatique (%@)"
+          }
+        }
+      }
+    },
+    "Available Copies (%lld)": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còpies disponibles (%lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias disponibles (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies disponibles (%lld)"
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "ca": {
@@ -745,6 +1545,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Retour"
+          }
+        }
+      }
+    },
+    "Because you read %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perquè vas llegir %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porque leíste %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parce que vous avez lu %@"
           }
         }
       }
@@ -833,6 +1655,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Livre"
+          }
+        }
+      }
+    },
+    "Book %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llibre %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libro %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livre %@"
           }
         }
       }
@@ -1079,6 +1923,28 @@
         }
       }
     },
+    "Books this year: %lld": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llibres aquest any: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libros este año: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livres cette année : %lld"
+          }
+        }
+      }
+    },
     "Books you hide from the nook appear here.": {
       "localizations": {
         "ca": {
@@ -1119,6 +1985,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Étagère"
+          }
+        }
+      }
+    },
+    "Browse": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explora"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parcourir"
           }
         }
       }
@@ -1273,6 +2161,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Impossible d'ouvrir le livre"
+          }
+        }
+      }
+    },
+    "Change Match": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canvia la coincidència"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar coincidencia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer la correspondance"
           }
         }
       }
@@ -1849,6 +2759,72 @@
         }
       }
     },
+    "Continue": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer"
+          }
+        }
+      }
+    },
+    "Continue Reading": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua llegint"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir leyendo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre la lecture"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copié"
+          }
+        }
+      }
+    },
     "Copy": {
       "localizations": {
         "ca": {
@@ -1889,6 +2865,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copier les diagnostics"
+          }
+        }
+      }
+    },
+    "Copy Log": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia el registre"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar registro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le journal"
           }
         }
       }
@@ -2135,6 +3133,50 @@
         }
       }
     },
+    "Daily: %lld min": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diari: %lld min"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diario: %lld min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quotidien : %lld min"
+          }
+        }
+      }
+    },
+    "Daily: %lld minutes": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diari: %lld minuts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diario: %lld minutos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quotidien : %lld minutes"
+          }
+        }
+      }
+    },
     "Dark": {
       "localizations": {
         "ca": {
@@ -2153,6 +3195,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sombre"
+          }
+        }
+      }
+    },
+    "Day": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dia"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Día"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jour"
           }
         }
       }
@@ -2241,6 +3305,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Détails"
+          }
+        }
+      }
+    },
+    "Details for %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalls de %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails de %@"
           }
         }
       }
@@ -2465,6 +3551,28 @@
         }
       }
     },
+    "Download %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixa %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargar %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télécharger %@"
+          }
+        }
+      }
+    },
     "Download Details": {
       "localizations": {
         "ca": {
@@ -2571,6 +3679,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Télécharger en"
+          }
+        }
+      }
+    },
+    "Download needs attention": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La baixada requereix atenció"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La descarga requiere atención"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le téléchargement requiert votre attention"
           }
         }
       }
@@ -2773,6 +3903,28 @@
         }
       }
     },
+    "Email": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correu electrònic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correo electrónico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-mail"
+          }
+        }
+      }
+    },
     "Enabled": {
       "localizations": {
         "ca": {
@@ -2791,6 +3943,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activé"
+          }
+        }
+      }
+    },
+    "Enabled sources: %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts activades: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes activadas: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources activées : %@"
           }
         }
       }
@@ -3015,6 +4189,28 @@
         }
       }
     },
+    "Explore the series": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explora la sèrie"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar la serie"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorer la série"
+          }
+        }
+      }
+    },
     "Export File": {
       "localizations": {
         "ca": {
@@ -3191,6 +4387,28 @@
         }
       }
     },
+    "Folio %@ is available": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Folio %@ està disponible"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folio %@ está disponible"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folio %@ est disponible"
+          }
+        }
+      }
+    },
     "Folio keeps everything in a Folio folder there, and book files you drop into it join your library. For Nextcloud, use an app password. For pCloud, use webdav.pcloud.com (ewebdav.pcloud.com for EU accounts).": {
       "localizations": {
         "ca": {
@@ -3209,6 +4427,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folio range tout dans un dossier Folio, et les livres que vous y déposez rejoignent votre bibliothèque. Pour Nextcloud, utilisez un mot de passe d'app. Pour pCloud, utilisez webdav.pcloud.com (ewebdav.pcloud.com pour les comptes UE)."
+          }
+        }
+      }
+    },
+    "Follow": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segueix"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suivre"
+          }
+        }
+      }
+    },
+    "Following": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguint"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiendo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suivi"
           }
         }
       }
@@ -3609,6 +4871,28 @@
         }
       }
     },
+    "Hide from nook": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amaga del racó"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar del rincón"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer du coin lecture"
+          }
+        }
+      }
+    },
     "Highest rated": {
       "localizations": {
         "ca": {
@@ -3869,6 +5153,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importer des livres"
+          }
+        }
+      }
+    },
+    "Import books to start reading.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importa llibres per començar a llegir."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importa libros para empezar a leer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importez des livres pour commencer à lire."
           }
         }
       }
@@ -4181,6 +5487,28 @@
         }
       }
     },
+    "Larger Text": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text més gran"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto más grande"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texte plus grand"
+          }
+        }
+      }
+    },
     "Last Sync": {
       "localizations": {
         "ca": {
@@ -4225,6 +5553,28 @@
         }
       }
     },
+    "Latest source activity: %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última activitat de les fonts: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última actividad de las fuentes: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernière activité des sources : %@"
+          }
+        }
+      }
+    },
     "Layout": {
       "localizations": {
         "ca": {
@@ -4243,6 +5593,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mise en page"
+          }
+        }
+      }
+    },
+    "Less": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menys"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moins"
           }
         }
       }
@@ -4445,6 +5817,28 @@
         }
       }
     },
+    "Loading %@ sign-in…": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregant l'inici de sessió de %@…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando el inicio de sesión de %@…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement de la connexion à %@…"
+          }
+        }
+      }
+    },
     "Loading books": {
       "localizations": {
         "ca": {
@@ -4463,6 +5857,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chargement des livres"
+          }
+        }
+      }
+    },
+    "Looking through %@…": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cercant a %@…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando en %@…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche dans %@…"
           }
         }
       }
@@ -4555,6 +5971,28 @@
         }
       }
     },
+    "Match with Hardcover": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vincula amb Hardcover"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vincular con Hardcover"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Associer à Hardcover"
+          }
+        }
+      }
+    },
     "Metadata Sources": {
       "localizations": {
         "ca": {
@@ -4573,6 +6011,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sources de métadonnées"
+          }
+        }
+      }
+    },
+    "Minutes": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes"
           }
         }
       }
@@ -4665,6 +6125,28 @@
         }
       }
     },
+    "More options for %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Més opcions per a %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más opciones para %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus d'options pour %@"
+          }
+        }
+      }
+    },
     "More…": {
       "localizations": {
         "ca": {
@@ -4709,6 +6191,28 @@
         }
       }
     },
+    "Move left": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mou a l'esquerra"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a la izquierda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer à gauche"
+          }
+        }
+      }
+    },
     "Move on Shelf": {
       "localizations": {
         "ca": {
@@ -4727,6 +6231,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Déplacer sur l'étagère"
+          }
+        }
+      }
+    },
+    "Move right": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mou a la dreta"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a la derecha"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer à droite"
           }
         }
       }
@@ -4973,6 +6499,28 @@
         }
       }
     },
+    "Next reminder: %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proper recordatori: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo recordatorio: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prochain rappel : %@"
+          }
+        }
+      }
+    },
     "No Annotations Yet": {
       "localizations": {
         "ca": {
@@ -5127,6 +6675,28 @@
         }
       }
     },
+    "No Highlights Yet": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encara no hi ha subratllats"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay resaltados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun surlignage"
+          }
+        }
+      }
+    },
     "No Lists Found": {
       "localizations": {
         "ca": {
@@ -5145,6 +6715,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aucune liste trouvée"
+          }
+        }
+      }
+    },
+    "No Matches": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cap coincidència"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin coincidencias"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune correspondance"
           }
         }
       }
@@ -5215,6 +6807,72 @@
         }
       }
     },
+    "No matches in this book's language.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hi ha coincidències en l'idioma d'aquest llibre."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay coincidencias en el idioma de este libro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune correspondance dans la langue de ce livre."
+          }
+        }
+      }
+    },
+    "No metadata sources are turned on.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hi ha fonts de metadades activades."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay fuentes de metadatos activadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune source de métadonnées n'est activée."
+          }
+        }
+      }
+    },
+    "No permitted servers": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cap servidor permès"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún servidor permitido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun serveur autorisé"
+          }
+        }
+      }
+    },
     "No written reviews yet.": {
       "localizations": {
         "ca": {
@@ -5277,6 +6935,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Norvégien"
+          }
+        }
+      }
+    },
+    "Not rated": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sense valorar"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin valorar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non noté"
           }
         }
       }
@@ -5435,6 +7115,28 @@
         }
       }
     },
+    "On": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activé"
+          }
+        }
+      }
+    },
     "Open Book": {
       "localizations": {
         "ca": {
@@ -5453,6 +7155,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvrir le livre"
+          }
+        }
+      }
+    },
+    "Open Folio": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obre el Folio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Folio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir Folio"
           }
         }
       }
@@ -5585,6 +7309,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvrir sur Hardcover"
+          }
+        }
+      }
+    },
+    "Open on Open Library": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obre a Open Library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en Open Library"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir sur Open Library"
           }
         }
       }
@@ -5739,6 +7485,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Page"
+          }
+        }
+      }
+    },
+    "Page %lld": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pàgina %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld"
           }
         }
       }
@@ -5963,6 +7731,50 @@
         }
       }
     },
+    "Permitted: %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permesos: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitidos: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisés : %@"
+          }
+        }
+      }
+    },
+    "Plug the Kobo in by USB, tap Connect Kobo and choose the Kobo drive (KOBOeReader). Then send books with Send to Kobo in a book's menu; progress syncs both ways. Disconnect Kobo puts it back on Kobo's own servers.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecta el Kobo per USB, toca Connecta Kobo i tria la unitat del Kobo (KOBOeReader). Després envia llibres amb Envia al Kobo al menú d'un llibre; el progrés se sincronitza en tots dos sentits. Desconnecta Kobo el torna als servidors de Kobo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta el Kobo por USB, toca Conectar Kobo y elige la unidad del Kobo (KOBOeReader). Luego envía libros con Enviar al Kobo en el menú de un libro; el progreso se sincroniza en ambos sentidos. Desconectar Kobo lo devuelve a los servidores de Kobo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branchez la Kobo en USB, touchez Connecter Kobo et choisissez le lecteur Kobo (KOBOeReader). Envoyez ensuite des livres avec Envoyer à la Kobo dans le menu d'un livre ; la progression se synchronise dans les deux sens. Déconnecter Kobo la remet sur les serveurs de Kobo."
+          }
+        }
+      }
+    },
     "Polish": {
       "localizations": {
         "ca": {
@@ -6069,6 +7881,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aperçu"
+          }
+        }
+      }
+    },
+    "Prioritizing %@ editions; unverified editions are labeled below.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es prioritzen les edicions en %@; les no verificades s'indiquen a sota."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se priorizan las ediciones en %@; las no verificadas se indican abajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les éditions en %@ passent d'abord ; les éditions non vérifiées sont signalées ci-dessous."
           }
         }
       }
@@ -6205,6 +8039,28 @@
         }
       }
     },
+    "Puts %@ back on the shelf": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torna %@ al prestatge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devuelve %@ a la estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remet %@ sur l'étagère"
+          }
+        }
+      }
+    },
     "Puts books you're reading first and the rest newest first, as on a fresh shelf.": {
       "localizations": {
         "ca": {
@@ -6315,6 +8171,28 @@
         }
       }
     },
+    "Read all %@ reviews": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llegeix les %@ ressenyes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer las %@ reseñas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire les %@ critiques"
+          }
+        }
+      }
+    },
     "Read on Wikipedia": {
       "localizations": {
         "ca": {
@@ -6333,6 +8211,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lire sur Wikipédia"
+          }
+        }
+      }
+    },
+    "Read the review": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llegeix la ressenya"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer la reseña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire la critique"
           }
         }
       }
@@ -6513,6 +8413,28 @@
         }
       }
     },
+    "Reading status, %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estat de lectura, %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estado de lectura, %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Statut de lecture, %@"
+          }
+        }
+      }
+    },
     "Readium": {
       "localizations": {
         "ca": {
@@ -6531,6 +8453,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Readium"
+          }
+        }
+      }
+    },
+    "Ready to read": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A punt per llegir"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo para leer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prêt à lire"
           }
         }
       }
@@ -6905,6 +8849,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supprimer la version"
+          }
+        }
+      }
+    },
+    "Remove from Kobo": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treu del Kobo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar del Kobo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer de la Kobo"
           }
         }
       }
@@ -7503,6 +9469,28 @@
         }
       }
     },
+    "Saved password": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrasenya desada"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseña guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe enregistré"
+          }
+        }
+      }
+    },
     "Scroll": {
       "localizations": {
         "ca": {
@@ -7521,6 +9509,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Défilement"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher"
+          }
+        }
+      }
+    },
+    "Search %@ by title or author, or browse what it has.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca a %@ per títol o autor, o explora el que té."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca en %@ por título o autor, o explora lo que tiene."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherchez dans %@ par titre ou auteur, ou parcourez son contenu."
           }
         }
       }
@@ -7591,6 +9623,50 @@
         }
       }
     },
+    "Searching %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cercant a %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche dans %@"
+          }
+        }
+      }
+    },
+    "Searching enabled sources…": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cercant a les fonts activades…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando en las fuentes activadas…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche dans les sources activées…"
+          }
+        }
+      }
+    },
     "See all": {
       "localizations": {
         "ca": {
@@ -7613,6 +9689,28 @@
         }
       }
     },
+    "See all %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra tot %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver todo %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout voir : %@"
+          }
+        }
+      }
+    },
     "Select a Matching Book": {
       "localizations": {
         "ca": {
@@ -7631,6 +9729,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sélectionnez le livre correspondant"
+          }
+        }
+      }
+    },
+    "Select text while reading to highlight it or save a quote.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona text mentre llegeixes per subratllar-lo o desar una cita."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona texto mientras lees para resaltarlo o guardar una cita."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez du texte pendant la lecture pour le surligner ou enregistrer une citation."
           }
         }
       }
@@ -7675,6 +9795,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Texte sélectionné"
+          }
+        }
+      }
+    },
+    "Send to Kobo": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envia al Kobo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar al Kobo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer à la Kobo"
           }
         }
       }
@@ -7987,6 +10129,28 @@
         }
       }
     },
+    "Show all books in %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra tots els llibres de %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar todos los libros de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher tous les livres de %@"
+          }
+        }
+      }
+    },
     "Show less": {
       "localizations": {
         "ca": {
@@ -8027,6 +10191,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afficher ou masquer les téléchargements terminés et annulés"
+          }
+        }
+      }
+    },
+    "Show popular %@ books": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra llibres populars de %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar libros populares de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les livres populaires : %@"
           }
         }
       }
@@ -8097,6 +10283,28 @@
         }
       }
     },
+    "Showing editions in any language. Check the edition before importing.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es mostren edicions en qualsevol idioma. Revisa l'edició abans d'importar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se muestran ediciones en cualquier idioma. Revisa la edición antes de importar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Éditions dans toutes les langues. Vérifiez l'édition avant d'importer."
+          }
+        }
+      }
+    },
     "Shows all your highlights": {
       "localizations": {
         "ca": {
@@ -8163,6 +10371,28 @@
         }
       }
     },
+    "Sign In to %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia la sessió a %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sesión en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter à %@"
+          }
+        }
+      }
+    },
     "Sign Out": {
       "localizations": {
         "ca": {
@@ -8181,6 +10411,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se déconnecter"
+          }
+        }
+      }
+    },
+    "Skip Import": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omet la importació"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir importación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorer l'importation"
           }
         }
       }
@@ -8207,6 +10459,50 @@
         }
       }
     },
+    "Skip Tour": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omet la presentació"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir presentación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer la visite"
+          }
+        }
+      }
+    },
+    "Smaller Text": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text més petit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto más pequeño"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texte plus petit"
+          }
+        }
+      }
+    },
     "Sort": {
       "localizations": {
         "ca": {
@@ -8225,6 +10521,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trier"
+          }
+        }
+      }
+    },
+    "Sort all books, %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordena tots els llibres, %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordenar todos los libros, %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trier tous les livres, %@"
           }
         }
       }
@@ -8251,6 +10569,28 @@
         }
       }
     },
+    "Source Activity (%lld)": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activitat de les fonts (%lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actividad de las fuentes (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activité des sources (%lld)"
+          }
+        }
+      }
+    },
     "Source Downloads": {
       "localizations": {
         "ca": {
@@ -8269,6 +10609,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Téléchargements des sources"
+          }
+        }
+      }
+    },
+    "Source Errors (%lld)": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errors de les fonts (%lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errores de las fuentes (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erreurs des sources (%lld)"
           }
         }
       }
@@ -8603,6 +10965,50 @@
         }
       }
     },
+    "Syncing %lld of %lld": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronitzant %lld de %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizando %lld de %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisation %lld sur %lld"
+          }
+        }
+      }
+    },
+    "Tap Kobo and paste your Kobo server's address to sync books and progress with a Kobo.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca Kobo i enganxa l'adreça del teu servidor Kobo per sincronitzar llibres i progrés amb un Kobo."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca Kobo y pega la dirección de tu servidor Kobo para sincronizar libros y progreso con un Kobo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez Kobo et collez l'adresse de votre serveur Kobo pour synchroniser livres et progression avec une Kobo."
+          }
+        }
+      }
+    },
     "Tap a match to fill the fields with it. Nothing changes until you save.": {
       "localizations": {
         "ca": {
@@ -8687,6 +11093,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Taille du texte"
+          }
+        }
+      }
+    },
+    "Text Size: %lld pt": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mida del text: %lld pt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamaño del texto: %lld pt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du texte : %lld pt"
           }
         }
       }
@@ -8911,6 +11339,28 @@
         }
       }
     },
+    "This book isn't on any lists yet.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest llibre encara no és a cap llista."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este libro aún no está en ninguna lista."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce livre ne figure encore dans aucune liste."
+          }
+        }
+      }
+    },
     "This page is bookmarked": {
       "localizations": {
         "ca": {
@@ -9109,6 +11559,72 @@
         }
       }
     },
+    "Try a different title or author, or enable additional sources.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prova un altre títol o autor, o activa més fonts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba otro título o autor, o activa más fuentes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essayez un autre titre ou auteur, ou activez d'autres sources."
+          }
+        }
+      }
+    },
+    "Try another genre or word.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prova un altre gènere o una altra paraula."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba otro género u otra palabra."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essayez un autre genre ou un autre mot."
+          }
+        }
+      }
+    },
+    "Try another title or author.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prova un altre títol o autor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba otro título o autor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essayez un autre titre ou auteur."
+          }
+        }
+      }
+    },
     "Try another year or rating.": {
       "localizations": {
         "ca": {
@@ -9131,6 +11647,28 @@
         }
       }
     },
+    "Try other words.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prova amb altres paraules."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba con otras palabras."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essayez d'autres mots."
+          }
+        }
+      }
+    },
     "Turn Off": {
       "localizations": {
         "ca": {
@@ -9149,6 +11687,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Désactiver"
+          }
+        }
+      }
+    },
+    "Turn on a source in Settings › Extensions and search again.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa una font a Configuració › Extensions i torna a cercar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa una fuente en Ajustes › Extensiones y vuelve a buscar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez une source dans Réglages › Extensions et relancez la recherche."
           }
         }
       }
@@ -9483,6 +12043,28 @@
         }
       }
     },
+    "Username": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom d'usuari"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de usuario"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom d'utilisateur"
+          }
+        }
+      }
+    },
     "Version": {
       "localizations": {
         "ca": {
@@ -9501,6 +12083,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Version"
+          }
+        }
+      }
+    },
+    "Version %@ · %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versió %@ · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versión %@ · %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@ · %@"
+          }
+        }
+      }
+    },
+    "Versions (%lld)": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versions (%lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiones (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versions (%lld)"
           }
         }
       }
@@ -9681,6 +12307,28 @@
         }
       }
     },
+    "Which page are you on? This edition has %lld pages.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A quina pàgina ets? Aquesta edició té %lld pàgines."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿En qué página estás? Esta edición tiene %lld páginas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À quelle page êtes-vous ? Cette édition compte %lld pages."
+          }
+        }
+      }
+    },
     "Write into the EPUB file": {
       "localizations": {
         "ca": {
@@ -9743,6 +12391,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Année"
+          }
+        }
+      }
+    },
+    "Yearly: %lld books": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anual: %lld llibres"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anual: %lld libros"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuel : %lld livres"
           }
         }
       }
@@ -9989,6 +12659,28 @@
         }
       }
     },
+    "p. %lld of %lld": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. %lld de %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. %lld de %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. %lld sur %lld"
+          }
+        }
+      }
+    },
     "readers": {
       "localizations": {
         "ca": {
@@ -10029,6 +12721,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "critiques"
+          }
+        }
+      }
+    },
+    "· different from %@": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· diferent de %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· distinto de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· différent de %@"
           }
         }
       }
