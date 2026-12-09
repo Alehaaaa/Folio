@@ -35,6 +35,7 @@ struct FolioMobileReaderView: View {
     @State private var showNoteEditor = false
     @State private var showDictionary = false
     @State private var showFact = false
+    @State private var showRecap = false
     @State private var showTranslation = false
     @State private var chooseTranslationLanguage = false
     @State private var translationSource = ""
@@ -133,6 +134,13 @@ struct FolioMobileReaderView: View {
                             }
                         }
                 }
+            }
+        }
+        .sheet(isPresented: $showRecap) {
+            if let engine {
+                FolioRecapView(title: book?.title ?? "", author: book?.author ?? "",
+                               chapters: engine.content.chapters, chapter: engine.chapter,
+                               fraction: engine.chapterFraction)
             }
         }
         .sheet(isPresented: $showFact) {
@@ -329,6 +337,9 @@ struct FolioMobileReaderView: View {
                     }
                     Button("Annotate Selected Text", systemImage: "highlighter") {
                         handleSelection(.more)
+                    }
+                    if engine != nil && FolioRecap.isAvailable {
+                        Button("Recap So Far", systemImage: "sparkles") { showRecap = true }
                     }
                     Divider()
                     Picker("Reading Mode", selection: Binding(

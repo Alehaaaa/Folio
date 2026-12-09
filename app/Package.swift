@@ -12,6 +12,7 @@ let excludedFromMac = [
     "Reader/ReaderEngine.swift",
     "Reader/AnnotationTools.swift",
     "Reader/ReadingReferences.swift",
+    "Reader/Recap.swift",
     "App/Updates.swift",
     "App/SystemIntegration.swift",
     "App/XMLCompat.swift",
