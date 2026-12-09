@@ -154,7 +154,7 @@ struct FolioMobileRowHeader<Value: Hashable>: View {
     var body: some View {
         NavigationLink(value: value) {
             HStack(spacing: 6) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.folioDisplay(.title2))
                     .foregroundStyle(FolioTheme.ink)
                     .lineLimit(1)

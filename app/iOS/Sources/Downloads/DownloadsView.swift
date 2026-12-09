@@ -166,7 +166,7 @@ struct FolioMobileDownloadsView: View {
     private func downloadSection(_ title: String, symbol: String, jobs: [DownloadJob]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.folioDisplay(.title2))
                     .foregroundStyle(FolioTheme.ink)
                 Spacer()

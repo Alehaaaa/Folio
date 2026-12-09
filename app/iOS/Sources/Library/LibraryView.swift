@@ -170,13 +170,13 @@ enum FolioMobileSort: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .recent: "Recently Opened"
-        case .added: "Recently Added"
-        case .title: "Title"
-        case .author: "Author"
-        case .series: "Series"
-        case .progress: "Progress"
-        case .published: "Publication Date"
+        case .recent: String(localized: "Recently Opened")
+        case .added: String(localized: "Recently Added")
+        case .title: String(localized: "Title")
+        case .author: String(localized: "Author")
+        case .series: String(localized: "Series")
+        case .progress: String(localized: "Progress")
+        case .published: String(localized: "Publication Date")
         }
     }
 

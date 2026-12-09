@@ -183,7 +183,7 @@ struct FolioMobileHomeView: View {
                                         @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.folioDisplay(.title2))
                     .foregroundStyle(FolioTheme.ink)
                     .accessibilityAddTraits(.isHeader)

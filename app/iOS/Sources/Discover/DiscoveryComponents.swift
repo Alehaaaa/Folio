@@ -139,7 +139,7 @@ struct FolioMobileRemoteBookGridSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.folioDisplay(.title2))
                 .foregroundStyle(.primary)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {

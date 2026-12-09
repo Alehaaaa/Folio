@@ -69,22 +69,22 @@ enum HCStatus: Int, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
-        case .wantToRead: "Want to Read"
-        case .reading: "Currently Reading"
-        case .read: "Read"
-        case .paused: "Paused"
-        case .dnf: "Did Not Finish"
+        case .wantToRead: String(localized: "Want to Read")
+        case .reading: String(localized: "Currently Reading")
+        case .read: String(localized: "Read")
+        case .paused: String(localized: "Paused")
+        case .dnf: String(localized: "Did Not Finish")
         }
     }
 
     /// Short label for the row of status buttons.
     var shortLabel: String {
         switch self {
-        case .wantToRead: "Want to Read"
-        case .reading: "Reading"
-        case .read: "Read"
-        case .paused: "Paused"
-        case .dnf: "DNF"
+        case .wantToRead: String(localized: "Want to Read")
+        case .reading: String(localized: "Reading")
+        case .read: String(localized: "Read")
+        case .paused: String(localized: "Paused")
+        case .dnf: String(localized: "DNF")
         }
     }
 

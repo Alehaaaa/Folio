@@ -230,7 +230,7 @@ struct FolioMobileRatingsView: View {
             Text(value.formatted(.number.notation(.compactName)))
                 .font(.system(.title3, design: .serif))
                 .foregroundStyle(FolioTheme.ink)
-            Text(label).font(.caption).foregroundStyle(FolioTheme.muted)
+            Text(LocalizedStringKey(label)).font(.caption).foregroundStyle(FolioTheme.muted)
         }
         .frame(maxWidth: .infinity)
     }

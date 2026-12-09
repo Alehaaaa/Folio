@@ -11,7 +11,7 @@ struct FolioTabHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 46, weight: .regular, design: .serif))
                 .tracking(-1.5)
                 .foregroundStyle(FolioTheme.ink)
@@ -182,7 +182,7 @@ struct FolioPageHeaderBar<Trailing: View>: View {
                 .accessibilityLabel("Back")
             }
             #endif
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 46, weight: .regular, design: .serif))
                 .tracking(-1.5)
                 .foregroundStyle(FolioTheme.ink)

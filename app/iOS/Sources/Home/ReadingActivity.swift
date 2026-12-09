@@ -250,7 +250,7 @@ struct FolioMobileReadingActivity: View {
                     .font(.system(.headline, design: .serif))
                     .foregroundStyle(FolioTheme.ink)
                     .monospacedDigit()
-                Text(label)
+                Text(LocalizedStringKey(label))
                     .font(.caption)
                     .foregroundStyle(FolioTheme.muted)
             }
@@ -398,7 +398,7 @@ struct FolioMobileReadingActivity: View {
     // MARK: Pieces
 
     private func heading(_ text: String) -> some View {
-        Text(text)
+        Text(LocalizedStringKey(text))
             .font(.folioDisplay(.title2))
             .foregroundStyle(FolioTheme.ink)
             .accessibilityAddTraits(.isHeader)
@@ -410,7 +410,7 @@ struct FolioMobileReadingActivity: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(FolioTheme.ink)
                 .monospacedDigit()
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .font(.caption)
                 .foregroundStyle(FolioTheme.muted)
         }

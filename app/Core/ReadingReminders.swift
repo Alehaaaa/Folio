@@ -21,10 +21,10 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
 
         var title: String {
             switch self {
-            case .daily: "Every day"
-            case .everyTwoDays: "Every 2 days"
-            case .everyThreeDays: "Every 3 days"
-            case .weekly: "Every 7 days"
+            case .daily: String(localized: "Every day")
+            case .everyTwoDays: String(localized: "Every 2 days")
+            case .everyThreeDays: String(localized: "Every 3 days")
+            case .weekly: String(localized: "Every 7 days")
             }
         }
     }

@@ -53,9 +53,9 @@ struct FolioGlassButton: View {
         FolioGlassPill(prominent: prominent, action: action) {
             Group {
                 if let systemImage {
-                    Label(title, systemImage: systemImage)
+                    Label(LocalizedStringKey(title), systemImage: systemImage)
                 } else {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                 }
             }
             .font(.headline)

@@ -458,6 +458,10 @@
 			isa = PBXBuildFile;
 			fileRef = B8EFBDBDBB9EC0C1E407D3C7 /* Assets.xcassets */;
 		};
+		F34831DDED4DD2EE028188A6 /* Localizable.xcstrings in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 01EA5DD3588BBBA96AF376DC /* Localizable.xcstrings */;
+		};
 		8F94B888BA64A04E9585A358 /* AppIcon.icon in Resources */ = {
 			isa = PBXBuildFile;
 			fileRef = 6778651345AB6133454A2513 /* AppIcon.icon */;
@@ -1090,6 +1094,12 @@
 			path = ../Support/AppIcon.icon;
 			sourceTree = SOURCE_ROOT;
 		};
+		01EA5DD3588BBBA96AF376DC /* Localizable.xcstrings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json.xcstrings;
+			path = Localizable.xcstrings;
+			sourceTree = "<group>";
+		};
 		D17D6ADCF0E94C06AC696871 /* Info.plist */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -1350,6 +1360,7 @@
 				154A59571B617E48F85C2376 /* Folio.entitlements */,
 				B8EFBDBDBB9EC0C1E407D3C7 /* Assets.xcassets */,
 				6778651345AB6133454A2513 /* AppIcon.icon */,
+				01EA5DD3588BBBA96AF376DC /* Localizable.xcstrings */,
 				10901585E27CFD8A7E369F06 /* annas-archive.js */,
 				9B2898D961D52E5264B1473F /* internet-archive.js */,
 				9074C01D6251E5916042DF30 /* lectulandia.js */,
@@ -1441,7 +1452,7 @@
 			compatibilityVersion = "Xcode 16.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
+			knownRegions = (en, es, ca, fr, Base);
 			mainGroup = 278F2E6C4F836CA6DE30D455 /* Root */;
 			productRefGroup = 623B6A787B4EA8E7695BFB37 /* Products */;
 			projectDirPath = "";
@@ -1462,6 +1473,7 @@
 			files = (
 				5D8BF5D3F9096ED36BAE143D /* Assets.xcassets in Resources */,
 				8F94B888BA64A04E9585A358 /* AppIcon.icon in Resources */,
+				F34831DDED4DD2EE028188A6 /* Localizable.xcstrings in Resources */,
 				53DA4515D517C2F6D84EC2D4 /* annas-archive.js in Resources */,
 				EE49BC53C9546D82CCE14D72 /* internet-archive.js in Resources */,
 				9CC972EA6D5E46F80920917B /* lectulandia.js in Resources */,
@@ -1613,6 +1625,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -1645,6 +1658,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Resources/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -1677,6 +1691,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
@@ -1697,6 +1712,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
@@ -1717,6 +1733,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -1750,6 +1767,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WidgetExtension/FolioWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;

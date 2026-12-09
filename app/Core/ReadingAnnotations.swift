@@ -8,10 +8,10 @@ enum ReadingAnnotationKind: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .bookmark: "Bookmark"
-        case .highlight: "Highlight"
-        case .note: "Note"
-        case .quote: "Quote"
+        case .bookmark: String(localized: "Bookmark")
+        case .highlight: String(localized: "Highlight")
+        case .note: String(localized: "Note")
+        case .quote: String(localized: "Quote")
         }
     }
 

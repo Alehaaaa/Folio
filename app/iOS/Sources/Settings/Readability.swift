@@ -80,7 +80,7 @@ struct FolioMobileReadabilitySettings: View {
                 .font(.title3)
                 .frame(width: 27)
                 .accessibilityHidden(true)
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
             Spacer(minLength: 0)

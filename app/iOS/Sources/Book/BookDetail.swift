@@ -1225,7 +1225,7 @@ struct FolioMobileBookDetail: View {
     /// A label on the left and its value beside it, wrapping under itself.
     private func detailRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .foregroundStyle(FolioTheme.muted)
                 .frame(width: 104, alignment: .leading)
             value()

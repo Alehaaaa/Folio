@@ -187,7 +187,7 @@ struct FolioMobileSeriesView: View {
 
     private func macSection(_ title: String, _ books: [HCSeriesBook]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.folioDisplay(.title2))
                 .foregroundStyle(FolioTheme.ink)
                 .accessibilityAddTraits(.isHeader)

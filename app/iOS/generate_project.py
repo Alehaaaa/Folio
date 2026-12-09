@@ -51,6 +51,7 @@ def settings(variant, target=False, widget=False):
         "SDKROOT": "iphoneos",
         "SWIFT_VERSION": "5.0",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
     }
     if target:
         base.update({
@@ -151,6 +152,12 @@ def create():
         ("lastKnownFileType", "folder.iconcomposer.icon"),
         ("path", "../Support/AppIcon.icon"), ("sourceTree", "SOURCE_ROOT"),
     ])
+    # The app's text in English, Spanish, Catalan and French; iOS follows the
+    # iPhone's language (or the per-app language in Settings).
+    strings_ref = add("strings", "Localizable.xcstrings", "PBXFileReference", [
+        ("lastKnownFileType", "text.json.xcstrings"), ("path", "Localizable.xcstrings"),
+        ("sourceTree", '"<group>"'),
+    ])
     info_ref = add("info", "Info.plist", "PBXFileReference", [
         ("lastKnownFileType", "text.plist.xml"), ("path", "Info.plist"),
         ("sourceTree", '"<group>"'),
@@ -211,6 +218,9 @@ def create():
     asset_build = add("build.assets", "Assets.xcassets in Resources", "PBXBuildFile", [
         ("fileRef", catalog_ref),
     ])
+    strings_build = add("build.strings", "Localizable.xcstrings in Resources", "PBXBuildFile", [
+        ("fileRef", strings_ref),
+    ])
     icon_build = add("build.appicon", "AppIcon.icon in Resources", "PBXBuildFile", [
         ("fileRef", icon_ref),
     ])
@@ -236,7 +246,7 @@ def create():
     ])
     add("phase.resources", "Resources", "PBXResourcesBuildPhase", [
         ("buildActionMask", "2147483647"),
-        ("files", arr([asset_build, icon_build] + js_builds)),
+        ("files", arr([asset_build, icon_build, strings_build] + js_builds)),
         ("runOnlyForDeploymentPostprocessing", "0"),
     ])
     add("phase.widget.sources", "Widget Sources", "PBXSourcesBuildPhase", [
@@ -266,7 +276,7 @@ def create():
         ("path", "../Core"), ("sourceTree", '"<group>"'),
     ])
     add(resource_group, "Resources", "PBXGroup", [
-        ("children", arr([info_ref, app_entitlements_ref, catalog_ref, icon_ref] + js_refs)),
+        ("children", arr([info_ref, app_entitlements_ref, catalog_ref, icon_ref, strings_ref] + js_refs)),
         ("path", "Resources"), ("sourceTree", '"<group>"'),
     ])
     widget_group = "group.widget"
@@ -347,7 +357,7 @@ def create():
         ("buildConfigurationList", ref("config.list.project", "Project build configuration list")),
         ("compatibilityVersion", '"Xcode 16.0"'),
         ("developmentRegion", "en"), ("hasScannedForEncodings", "0"),
-        ("knownRegions", "(en, Base)"),
+        ("knownRegions", "(en, es, ca, fr, Base)"),
         ("mainGroup", ref(root_group, "Root")),
         ("productRefGroup", ref(products_group, "Products")),
         ("projectDirPath", '""'), ("projectRoot", '""'),
