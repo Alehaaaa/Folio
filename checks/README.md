@@ -12,8 +12,9 @@ These guard each release. A red one stops the IPA from reaching AltStore.
   `test-open-sources-extensions.cjs`, `test-source-failures-sandbox.cjs`,
   `test-amazon-metadata.cjs`, `check-extension-versions.py`
 - Core logic: `test-hardcover-rate-gate.sh`, `test-language-sparse-queue.sh`,
-  `test-automatic-epub-ranking.swift`, `test-cloud-sync.sh`,
-  `test-localized-edition-title.swift`, `test-library-match.swift`, `test-html-entities.swift`
+  `test-automatic-epub-ranking.swift`, `test-cloud-sync.sh`, `test-js-promise-bridge.swift`
+- Swift Testing (`swift test` in `app/`, run by the macOS build check): `app/Tests/FolioTests`
+  holds edition titles, owned-book matching, HTML entities, Folio Sync merge rules and Kobo rules
 - App shape: `test-navigation-root-reset.sh`, `check-dns-coverage.py`
 
 ## Live and end-to-end (run by hand on a Mac)

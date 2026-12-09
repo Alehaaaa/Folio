@@ -45,6 +45,13 @@ let package = Package(
             exclude: notMac,
             sources: ["Core", "iOS/Sources", "Mac"],
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // Swift Testing: `swift test` in app/. The checks/ scripts that need
+        // network, simulators or stand-in types stay where they are.
+        .testTarget(
+            name: "FolioTests",
+            dependencies: ["Folio"],
+            path: "Tests/FolioTests"
         )
     ]
 )

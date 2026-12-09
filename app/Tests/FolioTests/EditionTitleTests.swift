@@ -1,8 +1,10 @@
-// swiftc -swift-version 5 app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift checks/test-localized-edition-title.swift -o /tmp/t && /tmp/t
+// Ported from checks/test-localized-edition-title.swift; run with `swift test` in app/.
 import Foundation
+import Testing
+@testable import Folio
 
-@main struct LocalizedEditionTitleCheck {
-    static func main() {
+@Suite("Edition titles") struct EditionTitleTests {
+    @Test func titles() {
         let cases: [(String, String, String)] = [
             ("Casa capitular / Chapterhouse Dune", "Chapterhouse: Dune", "Casa capitular"),
             ("Chapterhouse: Dune / Casa capitular", "Chapterhouse: Dune", "Casa capitular"),
@@ -14,11 +16,9 @@ import Foundation
             // Both parts translated, original absent: keep as is.
             ("El hobbit / Bilbo", "The Hobbit", "El hobbit / Bilbo"),
         ]
-        var failed = false
         for (edition, original, want) in cases {
             let got = BookAutoMatch.localizedEditionTitle(edition, original: original)
-            print(got == want ? "PASS" : "FAIL", "\(edition) [\(original)] -> \(got)")
-            if got != want { failed = true }
+            #expect(got == want, Comment(rawValue: "\(edition) [\(original)] -> \(got)"))
         }
         // Edition titles are picked among real ones, never rewritten.
         let picks: [(String, [String], String)] = [
@@ -35,24 +35,21 @@ import Foundation
         ]
         for (chosen, others, want) in picks {
             let got = EditionTitle.best(chosen, among: others)
-            print(got == want ? "PASS" : "FAIL", "best \(chosen) -> \(got)")
-            if got != want { failed = true }
+            #expect(got == want, Comment(rawValue: "best \(chosen) -> \(got)"))
         }
         let languageTitles = ["CAMINO DE LOS REYES (EL ARCHIVO DE LAS TORMENTAS 1)", "El camino de los reyes"]
         for (current, want) in [("The Way of Kings", "El camino de los reyes"),
                                 ("CAMINO DE LOS REYES (EL ARCHIVO DE LAS TORMENTAS 1)", "El camino de los reyes"),
                                 ("Elantris", "Elantris")] {
             let got = EditionTitle.languageTitle(current, among: current == "Elantris" ? [] : languageTitles)
-            print(got == want ? "PASS" : "FAIL", "language \(current) -> \(got)")
-            if got != want { failed = true }
+            #expect(got == want, Comment(rawValue: "language \(current) -> \(got)"))
         }
         for (title, among, want) in [("Divergente / Divergent", ["Divergente / Divergent", "Divergent"], "Divergent"),
                                      ("Juramentada / Oathbringer", ["Oathbringer"], "Oathbringer"),
                                      ("Casa capitular / Chapterhouse Dune", ["Dune"], "Casa capitular / Chapterhouse Dune"),
                                      ("El Dador", ["The Giver"], "El Dador")] {
             let got = EditionTitle.singleLanguage(title, among: among)
-            print(got == want ? "PASS" : "FAIL", "single language \(title) -> \(got)")
-            if got != want { failed = true }
+            #expect(got == want, Comment(rawValue: "single language \(title) -> \(got)"))
         }
         let matches: [(String, String, Bool)] = [
             ("Camino de los reyes", "El camino de los reyes (El Archivo de las Tormentas 1)", true),
@@ -61,9 +58,7 @@ import Foundation
         ]
         for (expected, actual, want) in matches {
             let got = BookAutoMatch.sameEditionTitle(expected, actual)
-            print(got == want ? "PASS" : "FAIL", "match \(expected) ~ \(actual) -> \(got)")
-            if got != want { failed = true }
+            #expect(got == want, Comment(rawValue: "match \(expected) ~ \(actual) -> \(got)"))
         }
-        exit(failed ? 1 : 0)
     }
 }

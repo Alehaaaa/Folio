@@ -49,15 +49,9 @@ jobs:
           /tmp/folio-automatic-epub-ranking
           bash checks/test-cloud-sync.sh
           bash checks/test-kobo-sync.sh
-          swiftc -swift-version 5 app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift checks/test-localized-edition-title.swift -o /tmp/folio-localized-edition-title
-          /tmp/folio-localized-edition-title
-          swiftc -swift-version 5 app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift app/Core/LibraryMatch.swift checks/test-library-match.swift -o /tmp/folio-library-match
-          /tmp/folio-library-match
           bash checks/test-search-edge-cases.sh
           bash checks/test-navigation-root-reset.sh
           python3 checks/check-dns-coverage.py
-          swiftc -swift-version 5 app/Core/WebText.swift checks/test-html-entities.swift -o /tmp/folio-html-entities
-          /tmp/folio-html-entities
           swiftc -swift-version 5 checks/test-js-promise-bridge.swift -o /tmp/folio-js-promise-bridge
           /tmp/folio-js-promise-bridge
 
