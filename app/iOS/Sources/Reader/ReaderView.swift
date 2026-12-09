@@ -3,7 +3,7 @@ import WebKit
 import PDFKit
 import UIKit
 import Combine
-import Translation
+@preconcurrency import Translation
 
 /// A native, full-screen iOS reader. EPUB and HTML books use the shared
 /// `ReaderScript` page engine (the same pagination as macOS); PDFs use PDFKit.
@@ -760,7 +760,7 @@ struct FolioMobilePDFPage: UIViewRepresentable {
         configure(view, paged: paged)
         context.coordinator.paged = paged
         view.backgroundColor = UIColor(Color(hex: background))
-        context.coordinator.observer = NotificationCenter.default.addObserver(
+        context.coordinator.observer = PDFPageObservation(NotificationCenter.default.addObserver(
             forName: .PDFViewPageChanged,
             object: view,
             queue: .main
@@ -770,7 +770,7 @@ struct FolioMobilePDFPage: UIViewRepresentable {
                       let index = view.document?.index(for: current) else { return }
                 coordinator?.parent.onPageChange(index)
             }
-        }
+        })
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
         tap.cancelsTouchesInView = false
@@ -809,11 +809,18 @@ struct FolioMobilePDFPage: UIViewRepresentable {
         }
     }
 
+    // NotificationCenter supports removing observers from any thread.
+    final class PDFPageObservation: @unchecked Sendable {
+        private let token: NSObjectProtocol
+        init(_ token: NSObjectProtocol) { self.token = token }
+        deinit { NotificationCenter.default.removeObserver(token) }
+    }
+
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: FolioMobilePDFPage
         var paged = true
-        var observer: NSObjectProtocol?
+        var observer: PDFPageObservation?
         init(_ parent: FolioMobilePDFPage) { self.parent = parent }
 
         @objc func tapped(_ gesture: UITapGestureRecognizer) {
@@ -824,9 +831,7 @@ struct FolioMobilePDFPage: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
-        deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
+
     }
 }
 

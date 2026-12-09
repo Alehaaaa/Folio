@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 // MARK: - Records from metadata extensions
 
 /// One book record from a metadata source extension, as in Calibre's metadata download.
-struct FolioMetadataCandidate: Identifiable, Hashable {
+struct FolioMetadataCandidate: Identifiable, Hashable, Sendable {
     let id = UUID()
     var source: String
     var title: String? = nil
@@ -51,7 +51,7 @@ struct FolioMetadataCandidate: Identifiable, Hashable {
 }
 
 /// What Edit Details asks the sources about.
-struct FolioMetadataQuery {
+struct FolioMetadataQuery: Sendable {
     var title: String
     var author: String
     var language: String?
@@ -115,7 +115,7 @@ enum FolioMetadataSources {
             for source in sources {
                 group.addTask { @MainActor in
                     do {
-                        let raw = try await store.metadata(source, for: payload)
+                        let raw = try await store.metadata(source, for: query.payload)
                         return (source.id, raw.compactMap { FolioMetadataCandidate($0, fallbackSource: source.manifest.name) })
                     } catch {
                         FolioLog.log("\(source.manifest.name) failed: \(error.localizedDescription)", "metadata")

@@ -17,18 +17,19 @@ enum ScreenshotMode {
     @MainActor static func run(_ path: String) {
         var frames = 0
         Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { timer in
-            MainActor.assumeIsolated {
+            let finished = MainActor.assumeIsolated {
                 frames += 1
                 for w in NSApp.windows where w.isVisible { w.viewsNeedDisplay = true }
                 // Testing aid: FOLIO_SHOT_FRAMES lets slower test scenarios finish before the picture.
                 let wanted = Int(ProcessInfo.processInfo.environment["FOLIO_SHOT_FRAMES"] ?? "") ?? 120
-                guard frames >= wanted else { return }
-                timer.invalidate()
+                guard frames >= wanted else { return false }
                 Task { @MainActor in
                     await capture(to: path)
                     exit(0)
                 }
+                return true
             }
+            if finished { timer.invalidate() }
         }
     }
 

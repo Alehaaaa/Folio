@@ -163,6 +163,7 @@ struct ShelfFound {
 // MARK: - HTTP
 
 /// One URLSession per service, with its own cookie jar seeded from the account.
+@MainActor
 final class ShelfHTTP {
     let session: URLSession
     let jar: HTTPCookieStorage?
@@ -289,6 +290,7 @@ protocol ShelfProvider: AnyObject {
 }
 
 /// Shared Firebase email sign-in (Fable and Pagebound both use it).
+@MainActor
 enum ShelfFirebase {
     struct Session { var idToken: String; var refreshToken: String; var expiresAt: Double; var email: String? }
 

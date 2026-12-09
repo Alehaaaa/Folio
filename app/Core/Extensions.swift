@@ -59,14 +59,14 @@ struct SourceResult: Identifiable, Hashable {
     }
 }
 
-struct SourceSetting: Hashable {
+struct SourceSetting: Hashable, Sendable {
     var key: String
     var label: String
     var kind: String
     var placeholder: String
 }
 
-struct SourceManifest: Hashable {
+struct SourceManifest: Hashable, Sendable {
     var id: String
     var name: String
     var description: String
@@ -1004,7 +1004,7 @@ final class ExtensionStore {
         var sha256: String
     }
 
-    struct Saved: Codable {
+    struct Saved: Codable, Sendable {
         var file: String
         var enabled = true
         var builtIn = false
@@ -1014,7 +1014,7 @@ final class ExtensionStore {
         var seenNew: Int?
     }
 
-    struct Installed: Identifiable {
+    struct Installed: Identifiable, Sendable {
         var id: String { manifest.id }
         var manifest: SourceManifest
         var runtime: SourceRuntime

@@ -1,7 +1,7 @@
 import SwiftUI
 import PDFKit
 import Combine
-import Translation
+@preconcurrency import Translation
 
 struct ReaderWindow: View {
     let bookID: UUID
