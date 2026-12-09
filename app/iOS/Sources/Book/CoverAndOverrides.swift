@@ -311,26 +311,33 @@ struct FolioCoverPreviewMenu: ViewModifier {
         if fileURL == nil && remoteURL == nil {
             content
         } else {
+            #if os(iOS)
             content
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .contextMenu {
-                    ShareLink(item: FolioCoverTransfer(fileURL: fileURL, remoteURL: remoteURL),
-                              preview: SharePreview("Cover")) {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                    }
-                    #if os(iOS)
-                    Button("Copy", systemImage: "doc.on.doc") {
-                        Task {
-                            if let image = await FolioImageCache.shared.loadLarge(fileURL: fileURL, remoteURL: remoteURL) {
-                                UIPasteboard.general.image = image
-                            }
-                        }
-                    }
-                    #endif
-                } preview: {
+                .contextMenu { actions } preview: {
                     FolioCoverPreview(fileURL: fileURL, remoteURL: remoteURL)
                 }
+            #else
+            content.contextMenu { actions }
+            #endif
         }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        ShareLink(item: FolioCoverTransfer(fileURL: fileURL, remoteURL: remoteURL),
+                  preview: SharePreview("Cover")) {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+        #if os(iOS)
+        Button("Copy", systemImage: "doc.on.doc") {
+            Task {
+                if let image = await FolioImageCache.shared.loadLarge(fileURL: fileURL, remoteURL: remoteURL) {
+                    UIPasteboard.general.image = image
+                }
+            }
+        }
+        #endif
     }
 }
 
