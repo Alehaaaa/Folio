@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.163",
+          "buildVersion": "164",
+          "date": "2026-12-09",
+          "localizedDescription": "Fix launch crash: the update prompt sits above .folioStores(), so read the checker directly",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.163-164/Folio-1.0.163-164.ipa",
+          "size": 12610364,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.162",
           "buildVersion": "163",
           "date": "2026-12-09",
