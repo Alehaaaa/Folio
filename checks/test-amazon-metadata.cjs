@@ -5,6 +5,9 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const assert = require("assert");
+require("./async-folio.cjs");
+
+(async () => {
 
 const page = `<html><body>
 <span id="productTitle" class="a-size-extra-large">Harry Potter y el prisionero de Azkaban</span>
@@ -31,21 +34,22 @@ function decodeHTML(s) {
   return s;
 }
 
-function run(withDecoder) {
+async function run(withDecoder) {
   const folio = { log() {}, fetchWith: () => page, config: {} };
   if (withDecoder) folio.decodeHTML = decodeHTML;
   const ctx = { folio };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../extensions/metadata-amazon.js"), "utf8") + "\nthis.source = source;", ctx);
-  return ctx.source.product("www.amazon.es", "8498386322", "es");
+  return await ctx.source.product("www.amazon.es", "8498386322", "es");
 }
 
-const record = run(true);
+const record = await run(true);
 assert.strictEqual(record.authors, "J.K. Rowling", "translators must not be authors: " + record.authors);
 assert.strictEqual(record.title, "Harry Potter y el prisionero de Azkaban");
 assert.strictEqual(record.description, "El tercer año de Harry en Hogwarts & más.");
 console.log("PASS Amazon: authors " + JSON.stringify(record.authors) + ", description " + JSON.stringify(record.description));
 
-const older = run(false);
+const older = await run(false);
 assert.strictEqual(older.authors, "J.K. Rowling");
 console.log("PASS Amazon on Folio builds without folio.decodeHTML still parses the byline");
+})().catch((error) => { console.error(error); process.exit(1); });

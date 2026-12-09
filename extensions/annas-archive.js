@@ -7,7 +7,7 @@ var source = {
   id: "annas-archive-free",
   name: "Anna's Archive",
   description: "Free EPUB search and published Slow Partner file delivery after a normal background countdown. No paid API or keys.",
-  version: "1.4.1",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: [
     "https://raw.githubusercontent.com",
@@ -47,8 +47,8 @@ var source = {
 
   // Attempt the existing network request first; if denied, load the page in
   // Folio's isolated, offscreen WebKit browser. No browser window is displayed.
-  fetchPage: function (url) {
-    try { return folio.fetchText(url); }
+  fetchPage: async function (url) {
+    try { return await folio.fetchTextAsync(url); }
     catch (error) {
       // iOS can briefly return cannotFindHost/networkConnectionLost while its
       // resolver or interface is changing, even though the same host works a
@@ -61,7 +61,7 @@ var source = {
       var problem = this.transportFailure(error);
       if (problem === "DNS resolution" || problem === "network connection") {
         this.diagnostic("Transient connection failure; retrying direct request once for " + url + ": " + error);
-        try { return folio.fetchText(url); }
+        try { return await folio.fetchTextAsync(url); }
         catch (retryError) {
           this.diagnostic("Direct retry unavailable for " + url + ": " + retryError);
           error = retryError;
@@ -74,14 +74,14 @@ var source = {
         this.diagnostic("Network transport unavailable; skipping redundant browser attempt for " + url + ": " + error);
         throw error;
       }
-      if (!folio.browser || typeof folio.browser.open !== "function") {
+      if (!folio.browserAsync || typeof folio.browserAsync.open !== "function") {
         this.diagnostic("Direct request unavailable, with no background browser: " + url + ": " + error);
         throw error;
       }
       this.progress("Checking mirror in background browser…",
         "Direct request unavailable; trying regular browser rendering for " + url + ": " + error);
       try {
-        return folio.browser.open(url);
+        return await folio.browserAsync.open(url);
       } catch (browserError) {
         this.diagnostic("Background browser could not load " + url + ": " + browserError);
         throw browserError;
@@ -89,7 +89,7 @@ var source = {
     }
   },
 
-  mirrors: function () {
+  mirrors: async function () {
     var now = Date.now();
     if (!this.mirrorCache) {
       var kept = this.recall("mirrors");
@@ -101,7 +101,7 @@ var source = {
     this.progress("Refreshing official mirrors…", "Checking the published official mirror declaration.");
     var hosts = this.trustedHosts.slice();
     try {
-      var definition = folio.fetchText(this.githubList);
+      var definition = await folio.fetchTextAsync(this.githubList);
       // Parse just the OFFICIAL_MIRRORS constant, never arbitrary URLs from README text.
       var match = definition.match(/\bOFFICIAL_MIRRORS\s*=\s*\[([^\]]+)\]/);
       if (!match) throw new Error("Official mirror declaration missing");
@@ -189,8 +189,8 @@ var source = {
     return kind;
   },
 
-  orderedMirrors: function () {
-    var hosts = this.mirrors();
+  orderedMirrors: async function () {
+    var hosts = await this.mirrors();
     if (this.preferredMirror && hosts.indexOf(this.preferredMirror) > 0) {
       hosts.splice(hosts.indexOf(this.preferredMirror), 1);
       hosts.unshift(this.preferredMirror);
@@ -561,8 +561,8 @@ var source = {
     return links;
   },
 
-  resolveFreeEPUB: function (hash, firstHost) {
-    var hosts = this.orderedMirrors();
+  resolveFreeEPUB: async function (hash, firstHost) {
+    var hosts = await this.orderedMirrors();
     if (firstHost && hosts.indexOf(firstHost) > 0) {
       hosts.splice(hosts.indexOf(firstHost), 1);
       hosts.unshift(firstHost);
@@ -574,7 +574,7 @@ var source = {
       try {
         var origin = "https://" + host;
         this.diagnostic("Loading public record metadata from " + host + " for " + hash + ".");
-        var html = this.fetchPage(origin + "/md5/" + hash);
+        var html = await this.fetchPage(origin + "/md5/" + hash);
         this.progress("Checking published free download options…",
           "Inspecting the record's published Slow Partner paths for " + hash + ".");
         var links = this.slowLinks(html, hash, origin);
@@ -625,12 +625,12 @@ var source = {
 
   // Check at most ONE known official free landing page for an estimate; the
   // browser may not expose one. Never retry or reload, which can reset a queue.
-  inspectPartnerWait: function (download) {
-    if (!download || !folio.browser || typeof folio.browser.open !== "function") return null;
+  inspectPartnerWait: async function (download) {
+    if (!download || !folio.browserAsync || typeof folio.browserAsync.open !== "function") return null;
     this.progress("Checking free partner wait estimate…",
       "Reading a published free partner landing page once: " + download.url);
     try {
-      var html = folio.browser.open(download.url);
+      var html = await folio.browserAsync.open(download.url);
       var seconds = this.partnerWaitSeconds(html);
       if (seconds !== null) {
         this.progress("Free partner wait: about " + this.waitLabel(seconds) + " (estimate).",
@@ -678,9 +678,9 @@ var source = {
   // Optional Folio source hook. Called only when the user actually starts a
   // download, after source.search has selected a copy. Uses the SAME private
   // WebKit page to let its normal wait/reload run. No member API or payment.
-  prepareDownload: function (landingURL) {
-    if (!folio.browser || typeof folio.browser.open !== "function" ||
-        typeof folio.browser.waitFor !== "function")
+  prepareDownload: async function (landingURL) {
+    if (!folio.browserAsync || typeof folio.browserAsync.open !== "function" ||
+        typeof folio.browserAsync.waitFor !== "function")
       throw new Error("A free partner download requires Folio's background browser.");
     if (!/^https:\/\/annas-archive\.(?:gl|pk|gd)\/slow_download\/[a-f0-9]{32}\/\d+\/\d+(?:\?[^#]*)?$/i.test(landingURL))
       throw new Error("The source returned an unexpected partner landing-page address.");
@@ -691,10 +691,10 @@ var source = {
       // Search sometimes preloads the very first partner page for a wait
       // estimate. Preserve that live countdown instead of resetting it.
       var current = "";
-      try { if (typeof folio.browser.url === "function") current = folio.browser.url(); }
+      try { if (typeof folio.browserAsync.url === "function") current = await folio.browserAsync.url(); }
       catch (_) { /* No browser page has been opened yet: start this page now. */ }
       html = this.slowPageIdentity(current) === this.slowPageIdentity(landingURL)
-        ? folio.browser.html() : folio.browser.open(landingURL);
+        ? await folio.browserAsync.html() : await folio.browserAsync.open(landingURL);
     } catch (error) {
       this.diagnostic("Could not open the free partner page: " + error);
       throw error;
@@ -714,7 +714,7 @@ var source = {
       }
       var remaining = null;
       try {
-        var clock = folio.browser.evaluate("document.querySelector('.js-partner-countdown')?.textContent.trim() || ''");
+        var clock = await folio.browserAsync.evaluate("document.querySelector('.js-partner-countdown')?.textContent.trim() || ''");
         var n = parseInt(clock, 10);
         if (isFinite(n) && n > 0) remaining = n;
       } catch (_) {}
@@ -740,13 +740,13 @@ var source = {
       // Each poll waits at most 15 seconds and allows the site's own
       // JavaScript to reload the page. Never force-reload or skip a timer.
       var pollStarted = Date.now();
-      try { folio.browser.waitFor("span.bg-gray-200.break-all"); }
+      try { await folio.browserAsync.waitFor("span.bg-gray-200.break-all"); }
       catch (error) { this.diagnostic("Partner page changed during wait: " + error); }
       // waitFor returns at once when the link box already exists but holds no
       // usable https URL yet. Without a pause the loop burned all its polls
       // in under a second and gave up long before the six-minute budget.
-      if (Date.now() - pollStarted < 4000) this.pause();
-      try { html = folio.browser.html(); }
+      if (Date.now() - pollStarted < 4000) await this.pause();
+      try { html = await folio.browserAsync.html(); }
       catch (error) { throw new Error("Free partner page became unavailable: " + error); }
     }
     throw new Error("Free partner never published an EPUB file link (waited six minutes). Try another official free partner later.");
@@ -760,20 +760,20 @@ var source = {
 
   // A real wait between polls: waitFor on a selector that never appears
   // waits its full 15 seconds and then returns "false".
-  pause: function () {
-    try { folio.browser.waitFor("#folio-poll-pause-never-present"); }
+  pause: async function () {
+    try { await folio.browserAsync.waitFor("#folio-poll-pause-never-present"); }
     catch (_) { /* A failed pause must not abort the wait. */ }
   },
 
   // The preferred language is optional; older Folio versions invoke search
   // with only (query, page) and keep the source's original ranking unchanged.
-  search: function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
+  search: async function (query, page, preferredLanguage, expectedTitle, expectedAuthor) {
     query = String(query || "").trim();
     if (!query) return [];
     page = Math.max(0, Math.floor(Number(page) || 0));
     var requestedLanguage = this.normalizedLanguage(preferredLanguage);
     this.failedDetailHosts = {};
-    var hosts = this.orderedMirrors();
+    var hosts = await this.orderedMirrors();
     if (!hosts.length) {
       var shared = this.recall("cooldowns") || {}, latest = 0;
       for (var h in shared) if (shared[h] && shared[h].until > latest) latest = shared[h].until;
@@ -793,11 +793,11 @@ var source = {
     // are dropped, and any that answered with an HTTP denial or a browser
     // check keep their normal browser fallback below.
     var prefetched = null;
-    if (hosts.length > 1 && typeof folio.fetchFirst === "function") {
+    if (hosts.length > 1 && typeof folio.fetchFirstAsync === "function") {
       this.progress("Searching free EPUB listings…",
         "Asking " + hosts.join(", ") + " at once for " + JSON.stringify(query) + " (page " + (page + 1) + ").");
       try {
-        var answer = JSON.parse(folio.fetchFirst(JSON.stringify(hosts.map(function (h) {
+        var answer = JSON.parse(await folio.fetchFirstAsync(JSON.stringify(hosts.map(function (h) {
           return "https://" + h + searchPath;
         })), JSON.stringify({timeout: this.probeSeconds})));
         var winner = String(answer.url).replace(/^https:\/\//, "").split("/")[0];
@@ -839,7 +839,7 @@ var source = {
         } else {
           this.progress("Searching free EPUB listings…",
             "Searching " + host + " for " + JSON.stringify(query) + " (page " + (page + 1) + ").");
-          html = this.fetchPage(url);
+          html = await this.fetchPage(url);
         }
         var initialCards = this.searchCards(html);
         this.diagnostic("Parsed " + initialCards.length + " EPUB record(s) from " + host + ".");
@@ -868,7 +868,7 @@ var source = {
               "No credible " + identity.title + " / " + identity.surname +
               " row in the first listing; trying the title-only index once.");
             try {
-              var additional = this.searchCards(this.fetchPage(retryURL));
+              var additional = this.searchCards(await this.fetchPage(retryURL));
               this.diagnostic("Title-only retry yielded " + additional.length + " EPUB listing(s).");
               var seenHashes = {};
               for (var c = 0; c < cards.length; c++) seenHashes[cards[c].hash] = true;
@@ -944,7 +944,7 @@ var source = {
             " language=" + (card.language || "unknown") + ".");
           this.progress("Loading book details " + examined + "/" + Math.min(cards.length, this.maxResults) + "…",
             "Looking up public record " + card.hash + " on approved mirrors.");
-          var files = this.resolveFreeEPUB(card.hash, host);
+          var files = await this.resolveFreeEPUB(card.hash, host);
           if (!files.length) continue;
           results.push({
             id: card.hash,
@@ -966,7 +966,7 @@ var source = {
           break;
         }
         if (results.length) {
-          var estimate = this.inspectPartnerWait(results[0].downloads[0]);
+          var estimate = await this.inspectPartnerWait(results[0].downloads[0]);
           this.progress(estimate === null
             ? "Free partner links found; EPUB download unverified."
             : "Free partner wait ~" + this.waitLabel(estimate) + "; EPUB unverified.",

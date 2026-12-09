@@ -5,7 +5,7 @@ var source = {
   kind: "metadata",
   name: "Apple Books",
   description: "Large covers, descriptions and genres from the Apple Books store for the book's language.",
-  version: "1.0.1",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: ["https://itunes.apple.com"],
   settings: [],
@@ -25,13 +25,13 @@ var source = {
     return hits / wanted.length >= 0.6;
   },
 
-  metadata: function (book) {
+  metadata: async function (book) {
     var country = this.countries[book.language] || "us";
     var term = String(book.title || "") + " " + String(book.author || "").split(/,|&/)[0];
     var url = "https://itunes.apple.com/search?media=ebook&entity=ebook&limit=12&country=" + country +
       "&term=" + encodeURIComponent(term);
     var results;
-    try { results = folio.fetchJSON(url).results || []; } catch (e) { folio.log("Apple Books: " + e); return []; }
+    try { results = (await folio.fetchJSONAsync(url)).results || []; } catch (e) { folio.log("Apple Books: " + e); return []; }
     var wanted = this.words(String(book.title || "").split(/[:(]/)[0]);
     var self = this;
     return results.filter(function (r) { return self.matches(wanted, r.trackName); }).map(function (r) {

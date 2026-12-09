@@ -144,6 +144,8 @@ final class SourceRuntime: @unchecked Sendable {
     /// Used only on this runtime's serial queue; closed job runtimes never
     /// silently start another JS engine or hidden browser after cancellation.
     private var closed = false
+    /// Sources still awaiting a promise, failed when the runtime closes (queue only).
+    private var pendingPromises: [UUID: () -> Void] = [:]
     private let lock = NSLock()
     /// Set (under `lock`) as soon as close() starts. A search Folio stopped
     /// waiting for can still be running JavaScript; its next request must fail
@@ -157,7 +159,7 @@ final class SourceRuntime: @unchecked Sendable {
     private var guard_: RedirectGuard!
     /// Set by Folio for its own bundled Hardcover source only: runs a GraphQL query with the
     /// reader's account (the token never reaches JavaScript) and returns the data as JSON text.
-    var hardcoverBridge: ((String, String) -> String?)?
+    var hardcoverBridge: (@Sendable (String, String) async -> String?)?
     /// WebKit itself is created on demand. Synchronize construction of its
     /// lightweight bridge because a cancelled job can close it while a JS
     /// worker is opening its first page.
@@ -338,6 +340,50 @@ final class SourceRuntime: @unchecked Sendable {
             }
         }
         folio.setObject(fetchFirst, forKeyedSubscript: "fetchFirst" as NSString)
+        // Promise versions of the requests and the browser, for sources written
+        // with async/await: `await folio.fetchTextAsync(url)`. Nothing blocks
+        // while they wait, so many sources can search at once without each
+        // holding a thread. The synchronous ones above stay for older sources.
+        let fetchTextAsync: @convention(block) (String) -> JSValue? = { [weak self] urlString in
+            self?.promise { [weak self] in
+                guard let self else { throw ExtensionError(message: "Search stopped") }
+                return try await self.fetch(urlString)
+            }
+        }
+        let fetchWithAsync: @convention(block) (String, String) -> JSValue? = { [weak self] urlString, optionsJSON in
+            let options = Self.options(optionsJSON)
+            return self?.promise { [weak self] in
+                guard let self else { throw ExtensionError(message: "Search stopped") }
+                return try await self.fetch(urlString, headers: options.headers, timeout: options.timeout)
+            }
+        }
+        let fetchFirstAsync: @convention(block) (String, String) -> JSValue? = { [weak self] urlsJSON, optionsJSON in
+            let urls = ((try? JSONSerialization.jsonObject(with: Data(urlsJSON.utf8))) as? [String]) ?? []
+            let options = Self.options(optionsJSON)
+            return self?.promise { [weak self] in
+                guard let self else { throw ExtensionError(message: "Search stopped") }
+                let (url, text) = try await self.fetchFirst(urls, headers: options.headers, timeout: options.timeout)
+                // JSON text, like the synchronous fetchFirst.
+                let data = try JSONSerialization.data(withJSONObject: ["url": url, "text": text])
+                return String(data: data, encoding: .utf8)
+            }
+        }
+        folio.setObject(fetchTextAsync, forKeyedSubscript: "fetchTextAsync" as NSString)
+        folio.setObject(fetchWithAsync, forKeyedSubscript: "fetchWithAsync" as NSString)
+        folio.setObject(fetchFirstAsync, forKeyedSubscript: "fetchFirstAsync" as NSString)
+        func browserAsync(_ command: ExtensionBrowser.Command) -> @convention(block) (String?) -> JSValue? {
+            { [weak self] argument in
+                guard let self else { return nil }
+                let browser = self.browser
+                return self.promise { try await browser.run(command, argument: argument ?? "") }
+            }
+        }
+        let browserAsyncAPI = JSValue(newObjectIn: ctx)!
+        for (name, command) in [("open", ExtensionBrowser.Command.open), ("html", .html), ("evaluate", .evaluate),
+                                ("url", .url), ("waitFor", .waitFor), ("close", .close)] {
+            browserAsyncAPI.setObject(browserAsync(command), forKeyedSubscript: name as NSString)
+        }
+        folio.setObject(browserAsyncAPI, forKeyedSubscript: "browserAsync" as NSString)
         // folio.remember(key, text, seconds) / folio.recall(key): small notes a
         // source keeps across download jobs until the app quits (each job has
         // a fresh runtime). Used for "these mirrors did not answer a minute
@@ -355,16 +401,21 @@ final class SourceRuntime: @unchecked Sendable {
         // reference, so scrapers needn't keep their own partial tables.
         let decodeHTML: @convention(block) (String) -> String = { $0.decodingHTMLEntities }
         folio.setObject(decodeHTML, forKeyedSubscript: "decodeHTML" as NSString)
-        if hardcoverBridge != nil {
-            let hardcover: @convention(block) (String, String) -> String? = { [weak self] query, variables in
-                self?.hardcoverBridge?(query, variables)
+        if let bridge = hardcoverBridge {
+            let hardcover: @convention(block) (String, String) -> String? = { query, variables in
+                Self.waitFor(seconds: 90) { await bridge(query, variables) } ?? nil
             }
             folio.setObject(hardcover, forKeyedSubscript: "hardcover" as NSString)
+            let hardcoverAsync: @convention(block) (String, String) -> JSValue? = { [weak self] query, variables in
+                self?.promise { try await Self.within(seconds: 90) { await bridge(query, variables) } }
+            }
+            folio.setObject(hardcoverAsync, forKeyedSubscript: "hardcoverAsync" as NSString)
         }
         folio.setObject(browserAPI, forKeyedSubscript: "browser" as NSString)
         folio.setObject(config, forKeyedSubscript: "config" as NSString)
         ctx.setObject(folio, forKeyedSubscript: "folio" as NSString)
         ctx.evaluateScript("folio.fetchJSON = function (u) { var t = folio.fetchText(u); return JSON.parse(t); };")
+        ctx.evaluateScript("folio.fetchJSONAsync = function (u) { return folio.fetchTextAsync(u).then(function (t) { return JSON.parse(t); }); };")
         lastException = nil
         ctx.evaluateScript(script)
         if let e = lastException { throw ExtensionError(message: "The extension has an error: \(e)") }
@@ -404,6 +455,119 @@ final class SourceRuntime: @unchecked Sendable {
     private var isStopping: Bool {
         lock.lock(); defer { lock.unlock() }
         return stopping
+    }
+
+    private static func options(_ json: String) -> (headers: [String: String], timeout: TimeInterval?) {
+        let options = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        return ((options?["headers"] as? [String: String]) ?? [:], (options?["timeout"] as? NSNumber)?.doubleValue)
+    }
+
+    /// Runs async work from a synchronous bridge, waiting at most `seconds`.
+    /// Only for extension queues, never the main thread.
+    private static func waitFor<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () async -> T) -> T? {
+        final class Box: @unchecked Sendable { var value: T? }
+        let box = Box()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            box.value = await work()
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + seconds) == .success else { return nil }
+        return box.value
+    }
+
+    /// A JavaScript promise for work done off the extension's queue. It settles
+    /// back on the queue, where JavaScriptCore then runs the source's `await`
+    /// continuation; a closed runtime leaves it pending and runs nothing more.
+    /// Call only on the extension's queue, inside a JavaScript call.
+    private func promise(_ work: @escaping @Sendable () async throws -> Any?) -> JSValue? {
+        guard let ctx = JSContext.current() else { return nil }
+        return JSValue(newPromiseIn: ctx) { [weak self] resolve, reject in
+            guard let self else { return }
+            let handles = SourceQueuePayload(value: (resolve, reject))
+            let queue = self.queue
+            Task.detached { [weak self] in
+                let outcome: Result<Any?, Error>
+                do { outcome = .success(try await work()) } catch { outcome = .failure(error) }
+                let settled = SourceQueuePayload(value: outcome)
+                queue.async {
+                    guard let self, !self.closed else { return }
+                    let (resolve, reject) = handles.value
+                    switch settled.value {
+                    case .success(let value):
+                        resolve?.call(withArguments: [value ?? NSNull()])
+                    case .failure(let error):
+                        let message = (error as? ExtensionError)?.message ?? error.localizedDescription
+                        reject?.call(withArguments: [JSValue(newErrorFromMessage: message, in: reject?.context) as Any])
+                    }
+                }
+            }
+        }
+    }
+
+    /// One request, awaited: the page text or a short, readable error.
+    /// `timeout` (seconds) bounds the whole request, as for `blockingFetch`.
+    private func fetch(_ urlString: String, headers: [String: String] = [:],
+                       timeout: TimeInterval? = nil) async throws -> String {
+        guard !isStopping else { throw ExtensionError(message: "Search stopped") }
+        let limit = min(max(timeout ?? 30, 3), 30)
+        let (url, req) = try makeRequest(urlString, headers: headers, timeout: limit)
+        let session = session!
+        return try await Self.within(seconds: limit + 2) {
+            do {
+                let (data, resp) = try await session.data(for: req)
+                return try Self.pageResult(url, data, resp, nil).get()
+            } catch let error as ExtensionError {
+                throw error
+            } catch {
+                return try Self.pageResult(url, nil, nil, error).get()
+            }
+        }
+    }
+
+    /// Every address at once; the first readable page wins and the rest are
+    /// cancelled. Fails, naming each address's reason, only when all failed.
+    private func fetchFirst(_ urls: [String], headers: [String: String],
+                            timeout: TimeInterval?) async throws -> (String, String) {
+        guard !isStopping else { throw ExtensionError(message: "Search stopped") }
+        guard !urls.isEmpty else { throw ExtensionError(message: "No addresses") }
+        let limit = min(max(timeout ?? 15, 3), 30)
+        var reasons = [String](repeating: "No answer", count: urls.count)
+        let won: (Int, String)? = await withTaskGroup(of: (Int, Result<String, Error>).self) { group in
+            for (index, address) in urls.enumerated() {
+                group.addTask { [weak self] in
+                    guard let self else { return (index, .failure(ExtensionError(message: "Search stopped"))) }
+                    do { return (index, .success(try await self.fetch(address, headers: headers, timeout: limit))) }
+                    catch { return (index, .failure(error)) }
+                }
+            }
+            for await (index, result) in group {
+                switch result {
+                case .success(let text):
+                    group.cancelAll()
+                    return (index, text)
+                case .failure(let error):
+                    reasons[index] = (error as? ExtensionError)?.message ?? error.localizedDescription
+                }
+            }
+            return nil
+        }
+        if let won { return (urls[won.0], won.1) }
+        let listed = urls.enumerated().map { index, address in "\(URL(string: address)?.host ?? address): \(reasons[index])" }
+        throw ExtensionError(message: listed.joined(separator: " | "))
+    }
+
+    /// Runs `work`, giving up with "Timed out" after `seconds`.
+    private static func within<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(seconds))
+                throw ExtensionError(message: "Timed out")
+            }
+            defer { group.cancelAll() }
+            return try await group.next()!
+        }
     }
 
     /// Runs on the extension's own queue, so this blocking request never touches the app's main thread.
@@ -487,18 +651,59 @@ final class SourceRuntime: @unchecked Sendable {
     }
 
     /// Calls `source.<name>(args…)` in isolation and hands back plain values.
+    /// An `async` source function returns a promise: Folio waits for it to
+    /// settle (the source's events keep arriving meanwhile) and hands back its value.
     func invoke(_ name: String, _ args: [Any], onEvent: @escaping (SourceEvent) -> Void = { _ in }) async throws -> Any? {
-        try await run { ctx in
-            let prior = self.activeReporter
-            self.activeReporter = onEvent
-            defer { self.activeReporter = prior }
-            self.lastException = nil
-            let argsJSON = String(data: try JSONSerialization.data(withJSONObject: args), encoding: .utf8) ?? "[]"
-            let r = ctx.evaluateScript("(function(){ var a = \(argsJSON); return source.\(name).apply(source, a); })()")
-            if let e = self.lastException { throw ExtensionError(message: e) }
-            return r?.toObject()
-        }
+        let argsJSON = String(data: try JSONSerialization.data(withJSONObject: args), encoding: .utf8) ?? "[]"
+        let reporter = SourceQueuePayload(value: onEvent)
+        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<SourceQueuePayload<Any?>, Error>) in
+            queue.async {
+                do {
+                    guard !self.closed else {
+                        throw ExtensionError(message: "This download job's source session has already closed.")
+                    }
+                    try self.setUp()
+                    let ctx = self.context!
+                    let prior = self.activeReporter
+                    self.activeReporter = reporter.value
+                    self.lastException = nil
+                    let r = ctx.evaluateScript("(function(){ var a = \(argsJSON); return source.\(name).apply(source, a); })()")
+                    if let e = self.lastException {
+                        self.activeReporter = prior
+                        throw ExtensionError(message: e)
+                    }
+                    guard let r, r.isObject, let then = r.objectForKeyedSubscript("then"), then.isObject,
+                          then.isInstance(of: ctx.objectForKeyedSubscript("Function")) else {
+                        self.activeReporter = prior
+                        cont.resume(returning: SourceQueuePayload(value: r?.toObject()))
+                        return
+                    }
+                    // Settles on this queue: the source's own awaits resolve here.
+                    // Closing the runtime fails a promise still pending.
+                    let token = UUID()
+                    self.pendingPromises[token] = {
+                        self.activeReporter = prior
+                        cont.resume(throwing: ExtensionError(message: "This download job's source session has already closed."))
+                    }
+                    let fulfilled: @convention(block) (JSValue?) -> Void = { value in
+                        guard self.pendingPromises.removeValue(forKey: token) != nil else { return }
+                        self.activeReporter = prior
+                        cont.resume(returning: SourceQueuePayload(value: value?.toObject()))
+                    }
+                    let rejected: @convention(block) (JSValue?) -> Void = { reason in
+                        guard self.pendingPromises.removeValue(forKey: token) != nil else { return }
+                        self.activeReporter = prior
+                        let message = reason?.objectForKeyedSubscript("message")?.toString()
+                        cont.resume(throwing: ExtensionError(message: (message.flatMap { $0 == "undefined" ? nil : $0 }) ?? reason?.toString() ?? "The extension failed."))
+                    }
+                    r.invokeMethod("then", withArguments: [JSValue(object: fulfilled, in: ctx) as Any, JSValue(object: rejected, in: ctx) as Any])
+                } catch {
+                    cont.resume(throwing: error)
+                }
+            }
+        }.value
     }
+
 
     var recentLogs: [String] { queue.sync { logs } }
 
@@ -518,6 +723,9 @@ final class SourceRuntime: @unchecked Sendable {
             queue.async {
                 guard !self.closed else { continuation.resume(); return }
                 self.closed = true
+                let waiting = self.pendingPromises.values
+                self.pendingPromises.removeAll()
+                waiting.forEach { $0() }
                 self.context = nil
                 self.activeReporter = nil
                 self.logs.removeAll(keepingCapacity: false)
@@ -819,7 +1027,7 @@ final class ExtensionStore {
     private var savedURL: URL { dir.appendingPathComponent("extensions.json") }
     private var savedByID: [String: Saved] = [:]
     private static let updateManifestURL = URL(string:
-        "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/versions.json")!
+        "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/versions-v2.json")!
     private static let updateCheckKey = "folio.extensions.lastUpdateCheck"
     private static let updateCheckInterval: TimeInterval = 6 * 60 * 60
 
@@ -1150,20 +1358,16 @@ final class ExtensionStore {
 
     /// Runs a Hardcover query for the bundled Hardcover metadata source, from its JavaScript
     /// queue (never the main thread), through the app's rate-limited client.
-    nonisolated static func hardcoverQuery(_ query: String, _ variablesJSON: String) -> String? {
-        final class Box: @unchecked Sendable { var text: String? }
-        let box = Box()
-        let sem = DispatchSemaphore(value: 0)
+    nonisolated static func hardcoverQuery(_ query: String, _ variablesJSON: String) async -> String? {
         let variables = SourceQueuePayload(value: (try? JSONSerialization.jsonObject(with: Data(variablesJSON.utf8))) as? [String: Any] ?? [:])
-        Task { @MainActor in
-            defer { sem.signal() }
-            guard HardcoverClient.shared.isConnected,
-                  let data = try? await HardcoverClient.shared.query(query, variables.value),
-                  let json = try? JSONSerialization.data(withJSONObject: data.anyValue, options: [.fragmentsAllowed]) else { return }
-            box.text = String(data: json, encoding: .utf8)
-        }
-        _ = sem.wait(timeout: .now() + 90)
-        return box.text
+        return await runHardcover(query, variables)
+    }
+
+    private static func runHardcover(_ query: String, _ variables: SourceQueuePayload<[String: Any]>) async -> String? {
+        guard HardcoverClient.shared.isConnected,
+              let data = try? await HardcoverClient.shared.query(query, variables.value),
+              let json = try? JSONSerialization.data(withJSONObject: data.anyValue, options: [.fragmentsAllowed]) else { return nil }
+        return String(data: json, encoding: .utf8)
     }
 
     func remove(_ id: String) {

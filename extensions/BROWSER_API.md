@@ -28,6 +28,23 @@ var source = {
 
 The browser is available to source search and sync methods, including methods that future in-app automations can invoke. It is **not** a standalone automation scheduler or a promise to solve interactive CAPTCHAs, bypass access controls, or obtain files from arbitrary partner hosts. The extension contract still permits downloads only from its approved origins. A WebKit-rendered download landing page is not itself an EPUB file.
 
+### Promise API (Folio 1.0.161 and later)
+
+Every request and browser call also has a promise version, and any source function (`search`, `recent`, `sync`, `prepareDownload`, `metadata`) may be `async`: Folio waits for the promise it returns.
+
+```js
+search: async function (query, page) {
+  var html = await folio.fetchTextAsync(url);
+  var data = await folio.fetchJSONAsync(api);
+  var page = await folio.browserAsync.open(url);
+  var both = await Promise.all([folio.fetchTextAsync(a), folio.fetchTextAsync(b)]);
+}
+```
+
+The promise versions are `folio.fetchTextAsync`, `fetchJSONAsync`, `fetchWithAsync`, `fetchFirstAsync`, `hardcoverAsync` (bundled Hardcover source only) and `folio.browserAsync.open/html/evaluate/url/waitFor/close`. They take the same arguments and give the same values as the synchronous ones. Nothing blocks while they wait, so many sources can search at once without each holding a thread, and one source can ask several pages at once with `Promise.all`. A failed request rejects with the same short reason the synchronous call throws. The synchronous calls still work for older sources.
+
+All bundled sources use the promise API since version 2.0.0. Their manifest is `versions-v2.json`; `versions.json` stays frozen for older Folio builds, which lack it.
+
 ### Optional delayed free-download hook
 
 When `source.search()` returns a `downloads: [{format:"epub", url:"..."}]` entry that points to an **HTML landing page** rather than a file, an extension may define `source.prepareDownload(landingPageURL)`. Folio calls this function on the extension's isolated worker only when that candidate is selected. The function can use the existing WebKit session, wait on the published page, inspect its final download link, and return the actual HTTPS file URL as a string. Folio independently checks the returned URL against the extension's approved hosts, transfers the verified browser cookies only to that approved host, enforces redirect restrictions and confirms the downloaded bytes are an EPUB ZIP signature rather than HTML. The extension must not invent a file URL or return the landing page as if it were an EPUB.

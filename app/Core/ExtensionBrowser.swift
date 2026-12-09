@@ -42,49 +42,50 @@ final class ExtensionBrowser: @unchecked Sendable {
         }
     }
 
+    /// The browser command itself, on the main actor where WebKit lives. Async
+    /// extensions await it through a promise; older ones use `perform`.
+    @MainActor
+    func run(_ command: Command, argument: String = "") async throws -> String {
+        guard !shutDown else {
+            throw ExtensionError(message: "This background browser was closed with its download job.")
+        }
+        activeOperations += 1
+        defer {
+            activeOperations -= 1
+            if shutDown && activeOperations == 0 {
+                page?.close()
+                page = nil
+            }
+        }
+        // Closing an unused per-job browser must not create a fresh
+        // WKWebView (or attach a new offscreen UIView to an iOS window).
+        if case .close = command, page == nil { return "" }
+        if page == nil {
+            page = ExtensionBrowserPage(permitted: { [weak self] in self?.permitted() ?? [] })
+        }
+        guard let page else { throw ExtensionError(message: "Browser was released.") }
+        switch command {
+        case .open: return try await page.open(argument)
+        case .html: return try await page.html()
+        case .evaluate: return try await page.evaluate(argument)
+        case .url: return try page.currentURL()
+        case .waitFor: return try await page.waitFor(argument)
+        case .close:
+            page.close()
+            self.page = nil
+            return ""
+        }
+    }
+
+    /// The synchronous bridge for extensions written before promises: blocks
+    /// the extension's own worker (never the main thread) until `run` answers.
     func perform(_ command: Command, argument: String = "") throws -> String {
         let completed = DispatchSemaphore(value: 0)
         let box = BrowserResponseBox()
         Task { @MainActor [self] in
-            guard !self.shutDown else {
-                box.set(.failure(ExtensionError(message: "This background browser was closed with its download job.")))
-                completed.signal()
-                return
-            }
-            self.activeOperations += 1
-            defer {
-                self.activeOperations -= 1
-                if self.shutDown && self.activeOperations == 0 {
-                    self.page?.close()
-                    self.page = nil
-                }
-                completed.signal()
-            }
-            do {
-                // Closing an unused per-job browser must not create a fresh
-                // WKWebView (or attach a new offscreen UIView to an iOS window).
-                if case .close = command, self.page == nil {
-                    box.set(.success(""))
-                    return
-                }
-                if self.page == nil {
-                    self.page = ExtensionBrowserPage(permitted: { [weak self] in self?.permitted() ?? [] })
-                }
-                guard let page = self.page else { throw ExtensionError(message: "Browser was released.") }
-                let response: String
-                switch command {
-                case .open: response = try await page.open(argument)
-                case .html: response = try await page.html()
-                case .evaluate: response = try await page.evaluate(argument)
-                case .url: response = try page.currentURL()
-                case .waitFor: response = try await page.waitFor(argument)
-                case .close:
-                    page.close()
-                    self.page = nil
-                    response = ""
-                }
-                box.set(.success(response))
-            } catch { box.set(.failure(error)) }
+            do { box.set(.success(try await self.run(command, argument: argument))) }
+            catch { box.set(.failure(error)) }
+            completed.signal()
         }
         // A failed or hung site must never block an extension's worker indefinitely.
         // Navigation may take 30 seconds, followed by up to 25 seconds of

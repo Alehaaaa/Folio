@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+require("./async-folio.cjs");
+
+(async () => {
 
 const root = path.join(__dirname, '..');
 const script = fs.readFileSync(path.join(root, 'extensions/annas-archive.js'), 'utf8');
@@ -37,7 +40,7 @@ function harness(fetch, browser, withStatus = true, clock = Date, fetchFirst = n
   vm.runInContext(script, context, {timeout: 5000});
   assert.equal(context.source.name, "Anna's Archive");
   assert.equal(context.source.id, 'annas-archive-free');
-  assert.equal(context.source.version, '1.4.1');
+  assert.equal(context.source.version, '2.0.0');
   assert.equal(context.source.allowedHosts.length, 5);
   return {source: context.source, requested, statuses, logs};
 }
@@ -50,7 +53,7 @@ const run = harness(url => {
   if (url === `https://annas-archive.pk/md5/${hash}`) return detailPage;
   throw new Error('unexpected URL ' + url);
 });
-const books = run.source.search('Pride and Prejudice Jane Austen', 0);
+const books = await run.source.search('Pride and Prejudice Jane Austen', 0);
 assert.equal(books.length, 1, 'the public-domain sample should be found');
 assert.equal(books[0].id, hash);
 assert.equal(books[0].title, 'Pride and Prejudice');
@@ -90,7 +93,7 @@ const rendered = harness(url => {
     return url.includes('/md5/') ? detailPage : modernTable;
   }
 });
-const renderedBooks = rendered.source.search('Pride and Prejudice Jane Austen', 0);
+const renderedBooks = await rendered.source.search('Pride and Prejudice Jane Austen', 0);
 assert.equal(renderedBooks.length, 1, 'modern HTML table should be parsed via WebKit fallback');
 assert.equal(renderedBooks[0].title, 'Pride and Prejudice');
 assert.equal(renderedBooks[0].authors[0], 'Jane Austen');
@@ -132,7 +135,7 @@ const multilingual = harness(url => {
   }
   throw new Error('unexpected URL ' + url);
 });
-const multilingualRecords = multilingual.source.search('Pride and Prejudice Jane Austen', 0);
+const multilingualRecords = await multilingual.source.search('Pride and Prejudice Jane Austen', 0);
 assert.deepEqual(Array.from(multilingualRecords, r => r.language), ['en', 'de', null],
   'per-result language distinguishes English, German and unlabelled editions');
 assert.deepEqual(Array.from(multilingualRecords, r => r.id), [hash, germanHash, unknownHash]);
@@ -179,7 +182,7 @@ function multiRowRun(records) {
   });
 }
 const languagePreferred = multiRowRun(manyRows);
-const preferredBooks = languagePreferred.source.search('Pride and Prejudice Jane Austen', 0, ' EN-us ');
+const preferredBooks = await languagePreferred.source.search('Pride and Prejudice Jane Austen', 0, ' EN-us ');
 const englishIDs = ['eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee1', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee2'];
 assert.equal(preferredBooks.length, 12, 'language filtering still honors the 12-detail request budget');
 assert.deepEqual(Array.from(preferredBooks.slice(0, 2), b => b.id), englishIDs,
@@ -197,7 +200,7 @@ assert.ok(languagePreferred.logs.some(s => /12 explicit mismatch\(es\) skipped b
   'diagnostics report how many wrong-language rows were skipped');
 
 const noPreference = multiRowRun(manyRows);
-const oldBehavior = noPreference.source.search('Pride and Prejudice Jane Austen', 0);
+const oldBehavior = await noPreference.source.search('Pride and Prejudice Jane Austen', 0);
 assert.equal(oldBehavior.length, 12, 'two-argument search remains constrained by maxResults');
 assert.deepEqual(Array.from(oldBehavior, b => b.id), manyRows.slice(0, 12).map(r => r.id),
   'two-argument search retains original server order without language filtering');
@@ -205,7 +208,7 @@ assert.ok(oldBehavior.every(b => b.language === 'de'),
   'without a preferred language existing German results are not silently discarded');
 
 const allGerman = multiRowRun(manyRows.slice(0, 14).map(r => ({...r, language: 'DE'})));
-const noEnglishBooks = allGerman.source.search('Pride and Prejudice Jane Austen', 0, 'English');
+const noEnglishBooks = await allGerman.source.search('Pride and Prejudice Jane Austen', 0, 'English');
 assert.equal(noEnglishBooks.length, 0,
   'all explicitly German records must return zero English candidates rather than the wrong book');
 assert.equal(allGerman.requested.filter(u => u.includes('/md5/')).length, 0,
@@ -214,13 +217,13 @@ assert.ok(allGerman.logs.some(s => /14 explicit mismatch\(es\) skipped/.test(s))
   'no eligible language matches are explicitly explained, not treated as mirror failure');
 
 const allFrench = multiRowRun(manyRows.slice(0, 14).map(r => ({...r, language: 'French'})));
-assert.equal(allFrench.source.search('Pride and Prejudice Jane Austen', 0, 'en').length, 0,
+assert.equal((await allFrench.source.search('Pride and Prejudice Jane Austen', 0, 'en')).length, 0,
   'a clearly named non-English language must not be mistaken for an unknown-language fallback');
 assert.equal(allFrench.requested.filter(u => u.includes('/md5/')).length, 0,
   'explicit French mismatches consume no detail requests when English is required');
 
 const unknownPreferred = multiRowRun(manyRows.slice(0, 14));
-const unknownQueryLanguage = unknownPreferred.source.search('Pride and Prejudice', 0, 'unknown');
+const unknownQueryLanguage = await unknownPreferred.source.search('Pride and Prejudice', 0, 'unknown');
 assert.deepEqual(Array.from(unknownQueryLanguage, b => b.id), manyRows.slice(0, 12).map(r => r.id),
   'an unrecognized preferred language must not be guessed and cannot discard records');
 
@@ -276,7 +279,7 @@ function ironHarness(initial, refined) {
   });
 }
 const iron = ironHarness(ironRows);
-const ironBooks = iron.source.search('Iron Gold brown', 0, 'en');
+const ironBooks = await iron.source.search('Iron Gold brown', 0, 'en');
 const ironSearchURLs = iron.requested.filter(u => u.includes('/search?'));
 const ironDetailIDs = iron.requested.filter(u => u.includes('/md5/')).map(u => u.split('/md5/')[1]);
 const cleanIronIDs = ['aa327cf11bd005c1e8b3bd8d052a31fb',
@@ -311,7 +314,7 @@ assert.equal(iron.source.identityRank({title: 'El camino de los reyes (El Archiv
 assert.equal(iron.source.identityRank({title: 'El camino de los reyes: guía de lectura', author: 'Brandon Sanderson'}, caminoHint), -1,
   'an article difference never admits an unclear subtitle');
 const trustedIron = ironHarness(ironRows);
-const trustedBooks = trustedIron.source.search('Iron Gold brown', 0, 'en', 'Iron Gold', 'Pierce Brown');
+const trustedBooks = await trustedIron.source.search('Iron Gold brown', 0, 'en', 'Iron Gold', 'Pierce Brown');
 assert.deepEqual(Array.from(trustedBooks.slice(0, 3), r => r.id), cleanIronIDs,
   'native five-argument trusted identity ranks clean-author Iron Gold records first');
 assert.ok(trustedIron.requested.filter(u => u.includes('/md5/')).length <= 12,
@@ -331,7 +334,7 @@ const refinedOnly = [
   ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab', 'Iron Gold: Abridged', 'Pierce Brown', 'en']
 ];
 const ironRetry = ironHarness(ironNearbyOnly, refinedOnly);
-const retryResults = ironRetry.source.search('Iron Gold brown', 0, 'English');
+const retryResults = await ironRetry.source.search('Iron Gold brown', 0, 'English');
 assert.equal(ironRetry.requested.filter(u => u.includes('/search?')).length, 2,
   'one title-only query retry, never repeated searches per candidate');
 assert.equal(new URL(ironRetry.requested.filter(u => u.includes('/search?'))[1]).searchParams.get('q'), 'Iron Gold',
@@ -346,7 +349,7 @@ assert.ok(!ironRetry.requested.some(u => u.includes('/md5/4956fde65184f83f42885f
   'retry does not fetch an unrelated bundle from the first result page');
 
 const credibleSeries = ironHarness([ironRows[11]]);
-const seriesOnly = credibleSeries.source.search('Iron Gold brown', 0, 'en', 'Iron Gold', 'Pierce Brown');
+const seriesOnly = await credibleSeries.source.search('Iron Gold brown', 0, 'en', 'Iron Gold', 'Pierce Brown');
 assert.equal(credibleSeries.requested.filter(u => u.includes('/search?')).length, 1,
   'a credible series-edition subtitle does not cause a title-only retry');
 assert.equal(seriesOnly.length, 1, 'a corroborated safe series subtitle may be returned for native verification');
@@ -354,7 +357,7 @@ assert.equal(seriesOnly.length, 1, 'a corroborated safe series subtitle may be r
 // The native queue now passes expectedTitle/expectedAuthor. Without first
 // page results, or for a one-word title, source-side inference alone cannot
 // build the identity. These MUST still retry the title-only query exactly once.
-function trustedSearch(initialHTML, retryHTML, query, title, author, language = 'en') {
+async function trustedSearch(initialHTML, retryHTML, query, title, author, language = 'en') {
   const run = harness(url => {
     if (url.includes('raw.githubusercontent.com')) return githubConfig;
     if (url.includes('/search?')) {
@@ -364,11 +367,11 @@ function trustedSearch(initialHTML, retryHTML, query, title, author, language = 
     if (url.includes('/md5/')) return detailPage.replaceAll(hash, url.split('/md5/')[1]);
     throw new Error('unexpected URL ' + url);
   });
-  return {run, results: run.source.search(query, 0, language, title, author)};
+  return {run, results: await run.source.search(query, 0, language, title, author)};
 }
 const noRows = '<html><body><p>No results found</p></body></html>';
 const redGodHash = 'ababababababababababababababab01';
-const redGod = trustedSearch(noRows,
+const redGod = await trustedSearch(noRows,
   ironFixture([[redGodHash, 'Red God', 'Pierce Brown', 'en'],
     ['ababababababababababababababab02', 'Red God: Abridged', 'Pierce Brown', 'en'],
     ['ababababababababababababababab03', 'Red God', 'Another Brown', 'en']]),
@@ -381,7 +384,7 @@ assert.deepEqual(redGod.run.requested.filter(u => u.includes('/md5/')).map(u => 
   'Red God fetches only credible author and title, not abridged or surname-only authors');
 
 const duneHash = 'ababababababababababababababab04';
-const dune = trustedSearch(noRows,
+const dune = await trustedSearch(noRows,
   ironFixture([[duneHash, 'Dune', 'Frank Herbert', 'en'],
     ['ababababababababababababababab05', 'Dune', 'Brian Herbert', 'en'],
     ['ababababababababababababababab06', 'Dune: Annotated', 'Frank Herbert', 'en']]),
@@ -393,7 +396,7 @@ assert.equal(dune.run.requested.filter(u => u.includes('/search?')).length, 2,
 assert.equal(dune.run.requested.filter(u => u.includes('/md5/')).length, 1,
   'single-word title does not trigger unrelated detail lookups');
 
-const totalMiss = trustedSearch(noRows, noRows, 'Red God brown', 'Red God', 'Pierce Brown');
+const totalMiss = await trustedSearch(noRows, noRows, 'Red God brown', 'Red God', 'Pierce Brown');
 assert.equal(totalMiss.results.length, 0, 'two empty title searches do not invent a match');
 assert.equal(totalMiss.run.requested.filter(u => u.includes('/search?')).length, 2,
   'two empty search pages are bounded at the single retry');
@@ -402,7 +405,7 @@ assert.equal(totalMiss.run.requested.filter(u => u.includes('/md5/')).length, 0,
 assert.match(totalMiss.run.statuses.at(-1), /No credible matching EPUB editions found/,
   'after both empty searches, queue receives an explicit no-credible-match status');
 
-const ambiguousMiss = trustedSearch(ironFixture(ironNearbyOnly), ironFixture(ironNearbyOnly),
+const ambiguousMiss = await trustedSearch(ironFixture(ironNearbyOnly), ironFixture(ironNearbyOnly),
   'Iron Gold brown', 'Iron Gold', 'Pierce Brown');
 assert.equal(ambiguousMiss.results.length, 0,
   'two noncredible listing pages must fail instead of fetching nearby or bundled editions');
@@ -413,21 +416,21 @@ assert.equal(ambiguousMiss.run.requested.filter(u => u.includes('/search?')).len
 assert.match(ambiguousMiss.run.logs.at(-1), /no record-detail requests were made/,
   'ambiguous-only failure logs why no unnecessary detail requests were made');
 
-const germanOnly = trustedSearch(ironFixture([[redGodHash, 'Red God', 'Pierce Brown', 'de']]),
+const germanOnly = await trustedSearch(ironFixture([[redGodHash, 'Red God', 'Pierce Brown', 'de']]),
   ironFixture([[redGodHash, 'Red God', 'Pierce Brown', 'de']]),
   'Red God brown', 'Red God', 'Pierce Brown');
 assert.equal(germanOnly.results.length, 0, 'an explicit German record cannot satisfy English');
 assert.equal(germanOnly.run.requested.filter(u => u.includes('/md5/')).length, 0,
   'wrong-language records cause zero detail requests even after title-only refinement');
 
-const noTrustedAuthor = trustedSearch(noRows, ironFixture([[redGodHash, 'Red God', 'Pierce Brown', 'en']]),
+const noTrustedAuthor = await trustedSearch(noRows, ironFixture([[redGodHash, 'Red God', 'Pierce Brown', 'en']]),
   'Red God brown', 'Red God', '');
 assert.equal(noTrustedAuthor.results.length, 0,
   'incomplete trusted identity with no initial corroborating rows cannot guess a match');
 assert.equal(noTrustedAuthor.run.requested.filter(u => u.includes('/search?')).length, 1,
   'incomplete trusted identity must not start speculative title-only retries');
 
-const noPreferredLanguage = trustedSearch(noRows,
+const noPreferredLanguage = await trustedSearch(noRows,
   ironFixture([[redGodHash, 'Red God', 'Pierce Brown', 'en']]),
   'Red God brown', 'Red God', 'Pierce Brown', null);
 assert.deepEqual(Array.from(noPreferredLanguage.results, r => r.id), [redGodHash],
@@ -438,13 +441,13 @@ assert.equal(noPreferredLanguage.run.requested.filter(u => u.includes('/search?'
 // An arbitrary free-text query should not be interpreted as a surname-based
 // automatic lookup. Keep existing source ordering when identity is ambiguous.
 const genericIron = ironHarness(ironRows);
-const genericIronRecords = genericIron.source.search('Iron Gold Pierce Brown', 0, 'en');
+const genericIronRecords = await genericIron.source.search('Iron Gold Pierce Brown', 0, 'en');
 assert.equal(genericIron.requested.filter(u => u.includes('/search?')).length, 1,
   'mixed-case generic query must not trigger title-only network retries');
 assert.equal(genericIronRecords[0].id, ironRows[0][0],
   'generic search retains existing archive ranking');
 const legacyIron = ironHarness(ironRows);
-const legacyIronRecords = legacyIron.source.search('Iron Gold brown', 0);
+const legacyIronRecords = await legacyIron.source.search('Iron Gold brown', 0);
 assert.equal(legacyIron.requested.filter(u => u.includes('/search?')).length, 1,
   'two-argument search does not add automatic title-only network requests');
 assert.equal(legacyIronRecords[0].id, ironRows[0][0],
@@ -488,7 +491,7 @@ function wantHarness(availableHash = null, records = wantRows) {
   });
 }
 const wantProbe = wantHarness(wantPublishedID);
-const wantBooks = wantProbe.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor);
+const wantBooks = await wantProbe.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor);
 const wantDetailURLs = wantProbe.requested.filter(url => url.includes('/md5/'));
 assert.deepEqual(Array.from(wantBooks, book => book.id), [wantPublishedID],
   'an explicitly English, corroborated Want subtitle resolves after earlier editions have no published link');
@@ -508,7 +511,7 @@ assert.ok(wantDetailURLs.some(url => url.includes('/md5/' + wantTitleID)),
   'unknown-language canonical Want is still considered after explicitly English subtitles');
 
 const wantUnavailable = wantHarness();
-assert.throws(() => wantUnavailable.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor),
+await assert.rejects(async () => await wantUnavailable.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor),
   /matching catalogue epub edition\(s\) found.*no accessible published free epub partner links/i,
   'matching catalogue with no published free links reports source unavailability, not no match');
 const unavailableURLs = wantUnavailable.requested;
@@ -523,7 +526,7 @@ assert.ok(wantUnavailable.statuses.at(-1).includes('Matching editions found, but
   'queue receives actionable catalogue-found-but-free-link-unavailable status');
 
 const wantOnlyItalian = wantHarness(null, wantRows.slice(5, 9));
-assert.equal(wantOnlyItalian.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor).length, 0,
+assert.equal((await wantOnlyItalian.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor)).length, 0,
   'Italian-only Want catalogue must yield no English-eligible results');
 assert.equal(wantOnlyItalian.requested.filter(url => url.includes('/md5/')).length, 0,
   'explicitly wrong language triggers no detail requests or foreign-language downloads');
@@ -531,7 +534,7 @@ assert.match(wantOnlyItalian.statuses.at(-1), /No credible matching EPUB edition
   'Italian-only catalogue reports no eligible edition instead of unavailable source links');
 
 const wantDuplicate = wantHarness(null, [wantRows[1], wantRows[1]]);
-assert.throws(() => wantDuplicate.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor),
+await assert.rejects(async () => await wantDuplicate.source.search('Want anderson', 0, 'en', wantTitle, wantAuthor),
   /no accessible published/i, 'duplicate hash cannot create false free availability');
 for (const host of official) {
   assert.equal(wantDuplicate.requested.filter(url => url.includes('https://' + host + '/md5/' + wantRows[1][0])).length, 1,
@@ -569,7 +572,7 @@ const waitingBrowser = {
   }
 };
 const preparing = harness(() => githubConfig, waitingBrowser);
-const preparedURL = preparing.source.prepareDownload(`https://annas-archive.gl/slow_download/${hash}/0/0`);
+const preparedURL = await preparing.source.prepareDownload(`https://annas-archive.gl/slow_download/${hash}/0/0`);
 assert.equal(preparedURL, finalFile, 'published file URL must be resolved after waiting');
 assert.equal(opens, 0, 'reuse the in-progress partner page, do not reset countdown');
 assert.equal(waits, 1, 'wait for the published real file URL');
@@ -577,7 +580,7 @@ assert.ok(preparing.statuses.some(s => /Free partner wait/.test(s)));
 assert.ok(preparing.logs.some(s => /published a final file URL/.test(s)));
 assert.equal(preparing.source.publishedFileURL(waiting), null, 'countdown HTML is not a file');
 assert.equal(preparing.source.publishedFileURL(ready), finalFile);
-assert.throws(() => preparing.source.prepareDownload('https://evil.example/slow_download/' + hash + '/0/0'),
+await assert.rejects(async () => await preparing.source.prepareDownload('https://evil.example/slow_download/' + hash + '/0/0'),
   /unexpected partner landing-page/i, 'arbitrary URLs must not be fetched');
 
 // On iOS, WebKit may retain a challenge marker after accepting the ordinary
@@ -595,7 +598,7 @@ const verifiedBrowser = {
   waitFor() { throw new Error('link already published; do not wait'); }
 };
 const verified = harness(() => githubConfig, verifiedBrowser);
-assert.equal(verified.source.prepareDownload(normalizedLanding), finalFile,
+assert.equal(await verified.source.prepareDownload(normalizedLanding), finalFile,
   'a verified same-path URL with added query params must reuse the existing WebKit page');
 assert.equal(unexpectedReopens, 0, 'never reset a countdown when only WebKit query params changed');
 assert.notEqual(verified.source.slowPageIdentity(normalizedLanding),
@@ -614,7 +617,7 @@ const cold = harness(() => githubConfig, {
   html() { return ''; },
   waitFor() { throw new Error('Unnecessary wait'); }
 });
-assert.equal(cold.source.prepareDownload(`https://annas-archive.gl/slow_download/${hash}/0/0`),
+assert.equal(await cold.source.prepareDownload(`https://annas-archive.gl/slow_download/${hash}/0/0`),
   'https://b4mcx2ml.net/verified.epub', 'cold sessions should open landing page and resolve official partner link');
 assert.equal(coldOpen, 1);
 assert.ok(cold.source.allowedHosts.includes('https://b4mcx2ml.net'), 'verified external partner host must be on allowlist');
@@ -625,11 +628,11 @@ const unknown = harness(url => {
     return 'export const OFFICIAL_MIRRORS = ["annas-archive.is", "annas-archive.gl"] as const;';
   throw new Error('unavailable');
 });
-assert.deepEqual(Array.from(unknown.source.mirrors()), ['annas-archive.gl']);
+assert.deepEqual(Array.from(await unknown.source.mirrors()), ['annas-archive.gl']);
 
 // Even if GitHub disappears, the locally verified official list stays usable.
 const offline = harness(() => { throw new Error('offline'); });
-assert.deepEqual(Array.from(offline.source.mirrors()), official);
+assert.deepEqual(Array.from(await offline.source.mirrors()), official);
 assert.equal(offline.statuses.length, 1, 'fallback mirror refresh should report a single status');
 
 // A short-lived iOS resolver/interface failure gets one direct retry. A
@@ -641,7 +644,7 @@ const transient = harness(url => {
     throw new Error('A server with the specified hostname could not be found.');
   return searchPage;
 });
-assert.equal(transient.source.fetchPage('https://annas-archive.gl/search?q=Austen'), searchPage);
+assert.equal(await transient.source.fetchPage('https://annas-archive.gl/search?q=Austen'), searchPage);
 assert.equal(transientAttempts, 2, 'transient transport failure should retry directly once');
 assert.equal(transient.source.mirrorCooldowns['annas-archive.gl'], undefined,
   'a recovered direct request must not cool down the mirror');
@@ -661,7 +664,7 @@ for (const [reason, expectedAttempts] of [
   const failure = harness(() => { networkCalls++; throw new Error(reason); }, {
     open() { browserCalls++; throw new Error('WebKit should not run for a failed transport'); }
   });
-  assert.throws(() => failure.source.fetchPage('https://annas-archive.gl/search?q=test'));
+  await assert.rejects(async () => await failure.source.fetchPage('https://annas-archive.gl/search?q=test'));
   assert.equal(networkCalls, expectedAttempts, reason + ': bounded direct attempts');
   assert.equal(browserCalls, 0, reason + ': no redundant WebKit attempt');
 }
@@ -695,27 +698,27 @@ const unreachable = harness(url => {
   }
   throw new Error('Unexpected URL ' + url);
 });
-assert.throws(() => unreachable.source.search('Pride and Prejudice Jane Austen', 0),
+await assert.rejects(async () => await unreachable.source.search('Pride and Prejudice Jane Austen', 0),
   /free search is unavailable/i, 'unreachable mirrors should not masquerade as empty results');
 assert.match(unreachable.statuses.at(-1), /Official mirrors unreachable \(network, DNS or TLS\)/,
   'network failures must not be misreported as only CAPTCHA/browser verification');
-assert.deepEqual(Array.from(unreachable.source.orderedMirrors()), [],
+assert.deepEqual(Array.from(await unreachable.source.orderedMirrors()), [],
   'temporarily skip mirrors that just failed with DNS, TLS, or timeout');
-assert.deepEqual(Array.from(unreachable.source.mirrors()), official,
+assert.deepEqual(Array.from(await unreachable.source.mirrors()), official,
   'temporary unavailability must not change verified official mirror membership');
 assert.ok(unreachable.logs.some(s => /annas-archive\.pk: connection timeout failed/i.test(s)));
 assert.ok(unreachable.logs.some(s => /annas-archive\.gd: network connection failed/i.test(s)));
 const requestsAfterFailure = unreachable.requested.length;
-assert.throws(() => unreachable.source.search('Pride and Prejudice Jane Austen', 0),
+await assert.rejects(async () => await unreachable.source.search('Pride and Prejudice Jane Austen', 0),
   /Skipped: no official mirror answered from this network moments ago/i,
   'immediate repeated searches should explain the temporary cooldown');
 assert.equal(unreachable.requested.length, requestsAfterFailure,
   'rapid retry must not refetch known-unreachable official hosts or the GitHub list');
 unreachable.source.mirrorCooldowns['annas-archive.gl'].until = Date.now() - 1;
-assert.deepEqual(Array.from(unreachable.source.orderedMirrors()), ['annas-archive.gl'],
+assert.deepEqual(Array.from(await unreachable.source.orderedMirrors()), ['annas-archive.gl'],
   'expired cooldown immediately restores the original official host');
 const requestsBeforeSingleRecovery = unreachable.requested.length;
-assert.throws(() => unreachable.source.search('Pride and Prejudice Jane Austen', 0),
+await assert.rejects(async () => await unreachable.source.search('Pride and Prejudice Jane Austen', 0),
   /free search is unavailable/i);
 assert.deepEqual(unreachable.requested.slice(requestsBeforeSingleRecovery)
   .filter(u => u.includes('/search?')).map(u => new URL(u).hostname),
@@ -736,7 +739,7 @@ const blocked = harness(url => {
   if (url.includes('annas-archive.gl')) return '<title>annas-archive.gl</title><p>This domain may be for sale</p>';
   return '<script src="/.well-known/ddos-guard/js-challenge/x.js"></script>';
 });
-assert.throws(() => blocked.source.search('Austen', 0), /unavailable/i);
+await assert.rejects(async () => await blocked.source.search('Austen', 0), /unavailable/i);
 assert.match(blocked.statuses.at(-1), /Free search unavailable/);
 assert.ok(blocked.logs.some(s => /All official mirrors failed/.test(s)), 'log precise search errors');
 
@@ -762,13 +765,13 @@ const noEstimate = harness(url => url.includes('raw.githubusercontent.com') ? gi
     return '<html><p>Queue data is unavailable</p></html>';
   }
 });
-assert.equal(noEstimate.source.search('Pride and Prejudice', 0).length, 1);
+assert.equal((await noEstimate.source.search('Pride and Prejudice', 0)).length, 1);
 assert.equal(noEstimateURLs.length, 1, 'only inspect one published wait page');
 assert.match(noEstimate.statuses.at(-1), /EPUB download unverified/i);
 
 const legacy = harness(url => url.includes('raw.githubusercontent.com') ? githubConfig :
   url.includes('/md5/') ? detailPage : searchPage, null, false);
-assert.equal(legacy.source.search('Pride and Prejudice', 0).length, 1, 'older Folio versions work without status');
+assert.equal((await legacy.source.search('Pride and Prejudice', 0)).length, 1, 'older Folio versions work without status');
 assert.ok(legacy.logs.length > 0, 'older Folio versions still receive diagnostics');
 
 // An empty link box already on the page made waitFor return at once; the
@@ -790,13 +793,13 @@ assert.ok(legacy.logs.length > 0, 'older Folio versions still receive diagnostic
       return 'false';
     }
   }, true, fakeDate);
-  assert.throws(() => stalled.source.prepareDownload(`https://annas-archive.gl/slow_download/${hash}/0/0`),
+  await assert.rejects(async () => await stalled.source.prepareDownload(`https://annas-archive.gl/slow_download/${hash}/0/0`),
     /waited six minutes/);
   assert.ok(pauses >= 23, `expected the wait to last six minutes, paused ${pauses} times`);
   assert.equal(stalled.logs.filter(line => /monitoring the page/.test(line)).length, 1);
 }
 
-console.log('PASS: Folio extension v1.4.1, paced partner-link polling, bounded transient transport retry, runtime-local mirror cooldown, source availability diagnostics, Want subtitle matches, language safeguards, and free countdown without verified-query resets.');
+console.log('PASS: Folio extension v2.0.0, paced partner-link polling, bounded transient transport retry, runtime-local mirror cooldown, source availability diagnostics, Want subtitle matches, language safeguards, and free countdown without verified-query resets.');
 
 
 // Folio 1.0.114+: the first search page is raced across every official
@@ -812,7 +815,7 @@ console.log('PASS: Folio extension v1.4.1, paced partner-link polling, bounded t
     races.push({urls, options: JSON.parse(optionsJSON)});
     return JSON.stringify({url: urls.find(u => u.startsWith('https://annas-archive.pk/')), text: searchPage});
   });
-  const found = raced.source.search('Pride and Prejudice Jane Austen', 0);
+  const found = await raced.source.search('Pride and Prejudice Jane Austen', 0);
   assert.equal(found.length, 1);
   assert.equal(races.length, 1);
   assert.equal(races[0].urls.length, 3);
@@ -826,7 +829,7 @@ console.log('PASS: Folio extension v1.4.1, paced partner-link polling, bounded t
   }, null, true, Date, () => {
     throw new Error('Error: annas-archive.gl: The request timed out. | annas-archive.pk: The request timed out. | annas-archive.gd: A TLS error caused the secure connection to fail.');
   });
-  assert.throws(() => down.source.search('Pride and Prejudice Jane Austen', 0), /No mirror answered \(gl, pk: timed out; gd: secure connection failed\)/);
+  await assert.rejects(async () => await down.source.search('Pride and Prejudice Jane Austen', 0), /No mirror answered \(gl, pk: timed out; gd: secure connection failed\)/);
   assert.equal(Object.keys(down.source.mirrorCooldowns).length, 3);
 
   const denied = harness(url => {
@@ -837,7 +840,8 @@ console.log('PASS: Folio extension v1.4.1, paced partner-link polling, bounded t
   }, null, true, Date, () => {
     throw new Error('annas-archive.gl: The request timed out. | annas-archive.pk: The request timed out. | annas-archive.gd: annas-archive.gd answered 403');
   });
-  const fallback = denied.source.search('Pride and Prejudice Jane Austen', 0);
+  const fallback = await denied.source.search('Pride and Prejudice Jane Austen', 0);
   assert.equal(fallback.length, 1, 'an HTTP denial keeps its normal sequential/browser fallback');
   console.log('PASS: mirror race keeps the fastest mirror, fails fast when none answers, and keeps fallback for HTTP denials.');
 }
+})().catch((error) => { console.error(error); process.exit(1); });

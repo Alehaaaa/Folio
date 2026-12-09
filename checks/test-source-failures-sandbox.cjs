@@ -12,6 +12,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+require("./async-folio.cjs");
+
+(async () => {
 
 const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -87,13 +90,13 @@ function load(file, folio, clock) {
 }
 
 /// Runs `body(source)` on both runtimes; returns timings and outcomes.
-function compare(file, hosts, body) {
+async function compare(file, hosts, body) {
   const out = {};
   for (const [label, key] of [["before", "folio"], ["after", "withRace"]]) {
     const net = network(hosts);
     const source = load(file, net[key], net.clock);
     let result, error;
-    try { result = body(source); } catch (e) { error = String(e.message || e); }
+    try { result = await body(source); } catch (e) { error = String(e.message || e); }
     out[label] = { seconds: Math.round(net.clock.now * 10) / 10, result, error, requests: net.requests.length };
   }
   return out;
@@ -113,7 +116,7 @@ const annaSearchCall = (s) => s.search("Pride and Prejudice Jane Austen", 0);
 
 // 1. The phone log: every Anna mirror stalls.
 {
-  const r = compare("extensions/annas-archive.js", {
+  const r = await compare("extensions/annas-archive.js", {
     ...github,
     "annas-archive.gl": { fail: "stall" }, "annas-archive.pk": { fail: "stall" }, "annas-archive.gd": { fail: "stall" },
   }, annaSearchCall);
@@ -124,7 +127,7 @@ const annaSearchCall = (s) => s.search("Pride and Prejudice Jane Austen", 0);
 }
 // 2. One mirror stalls, another answers.
 {
-  const r = compare("extensions/annas-archive.js", {
+  const r = await compare("extensions/annas-archive.js", {
     ...github, "annas-archive.gl": { fail: "stall" }, "annas-archive.pk": annaOK(1.5), "annas-archive.gd": { fail: "stall" },
   }, annaSearchCall);
   record("Anna's Archive: first mirror stalls, .pk answers", r);
@@ -133,7 +136,7 @@ const annaSearchCall = (s) => s.search("Pride and Prejudice Jane Austen", 0);
 }
 // 3. Every mirror fails DNS or TLS straight away.
 {
-  const r = compare("extensions/annas-archive.js", {
+  const r = await compare("extensions/annas-archive.js", {
     ...github,
     "annas-archive.gl": { fail: "A TLS error caused the secure connection to fail." },
     "annas-archive.pk": { fail: "A server with the specified hostname could not be found." },
@@ -145,7 +148,7 @@ const annaSearchCall = (s) => s.search("Pride and Prejudice Jane Austen", 0);
 }
 // 4. A refusal keeps its fallback; the stalled mirrors are not retried.
 {
-  const r = compare("extensions/annas-archive.js", {
+  const r = await compare("extensions/annas-archive.js", {
     ...github,
     "annas-archive.gl": { fail: "annas-archive.gl answered 403" },
     "annas-archive.pk": { fail: "stall" }, "annas-archive.gd": { fail: "stall" },
@@ -161,7 +164,7 @@ const libgenTable = `<table id="tablelibgen"><tr>
 const libgenCall = (s) => s.search("Sistemas críticos wells", 0, "es", "Sistemas críticos");
 // 5. The phone log: libgen.li stalls, libgen.gl answers.
 {
-  const r = compare("extensions/libgen.js", {
+  const r = await compare("extensions/libgen.js", {
     "libgen.li": { fail: "stall" }, "libgen.gl": { after: 1, body: () => libgenTable },
     "libgen.vg": { after: 2, body: () => libgenTable },
   }, libgenCall);
@@ -174,7 +177,7 @@ const libgenCall = (s) => s.search("Sistemas críticos wells", 0, "es", "Sistema
 {
   const hosts = {};
   for (const h of ["libgen.li", "libgen.gl", "libgen.vg", "libgen.la", "libgen.bz"]) hosts[h] = { fail: `${h} answered 403` };
-  const r = compare("extensions/libgen.js", hosts, libgenCall);
+  const r = await compare("extensions/libgen.js", hosts, libgenCall);
   record("Library Genesis: every mirror 403", r);
   assert.match(r.after.error, /No mirror answered.*403/);
   assert.ok(r.after.seconds <= 1);
@@ -183,14 +186,14 @@ const libgenCall = (s) => s.search("Sistemas críticos wells", 0, "es", "Sistema
 {
   const hosts = {};
   for (const h of ["libgen.li", "libgen.gl", "libgen.vg", "libgen.la", "libgen.bz"]) hosts[h] = { fail: "stall" };
-  const r = compare("extensions/libgen.js", hosts, libgenCall);
+  const r = await compare("extensions/libgen.js", hosts, libgenCall);
   record("Library Genesis: every mirror stalls", r);
   assert.ok(r.before.seconds >= 170);
   assert.ok(r.after.seconds <= 13, `took ${r.after.seconds}s`);
 }
 // 8. The fastest LibGen answer is a challenge page: the others are tried.
 {
-  const r = compare("extensions/libgen.js", {
+  const r = await compare("extensions/libgen.js", {
     "libgen.li": { after: 0.2, body: () => "<title>Just a moment...</title>" },
     "libgen.gl": { after: 1, body: () => libgenTable },
   }, libgenCall);
@@ -203,7 +206,7 @@ for (const [name, rule, pattern] of [
   ["OAPEN: 403 (log)", { fail: "library.oapen.org answered 403" }, /turning away automated searches/],
   ["OAPEN: stalls", { fail: "stall" }, /did not answer in time/],
 ]) {
-  const r = compare("extensions/oapen.js", { "library.oapen.org": rule }, (s) => s.search("Sistemas críticos", 0));
+  const r = await compare("extensions/oapen.js", { "library.oapen.org": rule }, (s) => s.search("Sistemas críticos", 0));
   record(name, r);
   assert.match(r.after.error, pattern);
   assert.equal(r.after.requests, 1);
@@ -220,8 +223,7 @@ for (const [name, rule, pattern] of [
       waitFor() { return "false"; }, url() { return ""; }, html() { return ""; },
     },
   }, net.clock);
-  assert.throws(
-    () => source.prepareDownload("https://ww3.lectulandia.com/download.php?t=1&d=abc123"),
+  await assert.rejects(async () => await source.prepareDownload("https://ww3.lectulandia.com/download.php?t=1&d=abc123"),
     (e) => String(e.message) === "secure connection failed (TLS)");
   rows.push(["Lectulandia: link 1 TLS failure (log)", "-", "-", "one line: secure connection failed (TLS); trying link 2"]);
 }
@@ -248,7 +250,7 @@ for (const [name, rule, pattern] of [
     `<nobr><span class="badge badge-primary">b</span> <span class="badge badge-secondary">f</span> 10094557</nobr></td>` +
     `<td><a href="/author.php?id=1">Kathryn Stockett</a></td><td>Putnam</td><td>2025</td><td>English</td><td>400</td>` +
     `<td>1 MB</td><td>epub</td><td><a href="/ads.php?md5=${md5}">LibGen</a></td></tr></table>`;
-  const r = compare("extensions/libgen.js", { "libgen.la": { after: 0.8, body: () => table } },
+  const r = await compare("extensions/libgen.js", { "libgen.la": { after: 0.8, body: () => table } },
     (s) => s.search("The Calamity Club stockett", 0, "en", "The Calamity Club"));
   rows.push(["Library Genesis: tooltip markup in titles (log 2)", "-", r.after.seconds,
     "title: " + r.after.result[0].title]);
@@ -257,7 +259,7 @@ for (const [name, rule, pattern] of [
 
 // 14. Internet Archive upload titled "X By Author" with the same creator.
 {
-  const r = compare("extensions/internet-archive.js", {
+  const r = await compare("extensions/internet-archive.js", {
     "archive.org": { after: 0.6, body: () => JSON.stringify({ response: { docs: [{
       identifier: "the-calamity-club-by-kathryn-stockett", title: "The Calamity Club By Kathryn Stockett",
       creator: "The Calamity Club By Kathryn Stockett", format: ["EPUB"] }] } }) },
@@ -273,19 +275,19 @@ for (const [name, rule, pattern] of [
 {
   const memo = new Map(), clock = { now: 0 };
   const hosts = { ...github, "annas-archive.gl": { fail: "stall" }, "annas-archive.pk": { fail: "stall" }, "annas-archive.gd": { fail: "stall" } };
-  const job = () => {
+  const job = async () => {
     const net = network(hosts, memo, clock);
     const source = load("extensions/annas-archive.js", net.withRace, clock);
     const start = clock.now;
     let error;
-    try { annaSearchCall(source); } catch (e) { error = String(e.message); }
+    try { await annaSearchCall(source); } catch (e) { error = String(e.message); }
     return { seconds: Math.round((clock.now - start) * 10) / 10, error, requests: net.requests.length };
   };
-  const first = job();
+  const first = await job();
   clock.now += 30;
-  const retry = job();
+  const retry = await job();
   clock.now += 200;
-  const later = job();
+  const later = await job();
   rows.push(["Anna's Archive: retry right after all mirrors stalled (log 2)", first.seconds, retry.seconds, retry.error.slice(0, 70)]);
   assert.ok(first.seconds <= 16);
   assert.equal(retry.seconds, 0);
@@ -315,3 +317,4 @@ const pad = (v, n) => String(v).padEnd(n);
 console.log(pad("Case", 64) + pad("before s", 10) + pad("after s", 9) + "result");
 for (const [name, before, after, result] of rows) console.log(pad(name, 64) + pad(before, 10) + pad(after, 9) + result);
 console.log("PASS: every logged source failure is fast, quiet and recoverable in the sandbox");
+})().catch((error) => { console.error(error); process.exit(1); });

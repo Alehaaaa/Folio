@@ -4,7 +4,7 @@ var source = {
   id: "oapen",
   name: "OAPEN",
   description: "Open-access academic books from the OAPEN Library, free to download as EPUB or PDF.",
-  version: "1.1.0",
+  version: "2.0.0",
   languages: ["*"],
   allowedHosts: ["https://library.oapen.org"],
   settings: [],
@@ -71,11 +71,11 @@ var source = {
   // OAPEN is under heavy bot traffic and sometimes refuses (403) or stalls.
   // Folio respects a refusal: one short request, then a short readable reason,
   // and no retry within this search. Other sources carry on.
-  fetchItems: function (url) {
+  fetchItems: async function (url) {
     try {
-      var text = typeof folio.fetchWith === "function"
-        ? folio.fetchWith(url, JSON.stringify({headers: {"Accept": "application/json"}, timeout: 15}))
-        : folio.fetchText(url);
+      var text = typeof folio.fetchWithAsync === "function"
+        ? await folio.fetchWithAsync(url, JSON.stringify({headers: {"Accept": "application/json"}, timeout: 15}))
+        : await folio.fetchTextAsync(url);
       return JSON.parse(text);
     } catch (e) {
       var message = String((e && e.message) || e).replace(/^Error: /, "");
@@ -86,11 +86,11 @@ var source = {
     }
   },
 
-  search: function (query, page, preferredLanguage, expectedTitle) {
+  search: async function (query, page, preferredLanguage, expectedTitle) {
     var term = String(expectedTitle || query || "").trim();
     if (!term) return [];
     var offset = Math.max(0, parseInt(page, 10) || 0) * this.pageSize;
-    var items = this.fetchItems(this.host + "/rest/search?query=" + encodeURIComponent(term)
+    var items = await this.fetchItems(this.host + "/rest/search?query=" + encodeURIComponent(term)
       + "&expand=metadata,bitstreams&limit=" + this.pageSize + "&offset=" + offset);
     var results = [];
     for (var i = 0; i < (items || []).length; i++) {

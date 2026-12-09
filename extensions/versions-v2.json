@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "extensions": [
+    {
+      "id": "annas-archive-free",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/annas-archive.js",
+      "sha256": "6168fba2a610109a142031bac3b6e259d5ac786f56be69dc5846080e12667dd7"
+    },
+    {
+      "id": "internet-archive",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/internet-archive.js",
+      "sha256": "5c04a97692d49539bf5ffdba31ae115dd627dcc6ddf54ca4021cd551ed3923e7"
+    },
+    {
+      "id": "lectulandia",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/lectulandia.js",
+      "sha256": "2d73fad3cd1bb0d0e451c37ecf18b7e69e194c77f03448f0431fda6c50e2ad86"
+    },
+    {
+      "id": "libgen",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/libgen.js",
+      "sha256": "832a3cb16196f8aa0d0f754f46c72788caa1ada5a33f883ff3b13336d69ead82"
+    },
+    {
+      "id": "metadata-amazon",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/metadata-amazon.js",
+      "sha256": "271473327db11df63b0071e016f47b99fbb88300827acdd3ab0e76ac201753e2"
+    },
+    {
+      "id": "metadata-apple-books",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/metadata-apple-books.js",
+      "sha256": "21ec850db40cae02765ab3787522ca328ae0326c0990968ad6c0b5963c45dd98"
+    },
+    {
+      "id": "metadata-google-books",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/metadata-google-books.js",
+      "sha256": "dc743ffa80cf98511353f2380e8fdba82f4561eec550b9c99aadaeefac60ec3e"
+    },
+    {
+      "id": "metadata-hardcover",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/metadata-hardcover.js",
+      "sha256": "56d0844c125a2fef9deddee8f89447f9debc43e9971874cb4d66c7bb8fa968d6"
+    },
+    {
+      "id": "metadata-open-library",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/metadata-open-library.js",
+      "sha256": "3f16c54c5b3b9c1efeddb3e5ea3d770e81924dd7a0043710471c83ceabb6599e"
+    },
+    {
+      "id": "oapen",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/oapen.js",
+      "sha256": "724f83e699cd1a73fc5a6e9659cdc1c0d9b5a2e66de4fbdb52bd83ca20d28806"
+    },
+    {
+      "id": "wikisource",
+      "version": "2.0.0",
+      "url": "https://raw.githubusercontent.com/Alehaaaa/Folio/main/extensions/wikisource.js",
+      "sha256": "3c21321698b24f6abd605a46c6972dc5c5fa95050f7242e84344091ccd33b241"
+    }
+  ]
+}

@@ -2,6 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+require("./async-folio.cjs");
+
+(async () => {
 const hash = "0123456789abcdef0123456789abcdef";
 const otherHash = "ffffffffffffffffffffffffffffffff";
 const row = (format, url) => `<tr>
@@ -26,18 +29,18 @@ const context = { folio: { fetchText(url) {
 }} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../extensions/libgen.js"), "utf8"), context);
 const source = context.source;
-const results = source.search("Pride and Prejudice Jane Austen", 1, "en", "Pride and Prejudice");
+const results = await source.search("Pride and Prejudice Jane Austen", 1, "en", "Pride and Prejudice");
 assert.equal(results.length, 1);
 assert.equal(results[0].title, "Pride & Prejudice");
 assert.equal(results[0].authors[0], "Jane Austen");
 assert.equal(results[0].language, "English");
 assert.equal(results[0].downloads[0].format, "epub");
 assert.match(requests[0], /req=Pride%20and%20Prejudice.*page=2$/);
-assert.equal(source.prepareDownload(results[0].downloads[0].url),
+assert.equal(await source.prepareDownload(results[0].downloads[0].url),
   `https://libgen.li/get.php?md5=${hash}&key=published`);
-assert.throws(() => source.prepareDownload(`https://example.org/ads.php?md5=${hash}`), /Invalid/);
+await assert.rejects(async () => await source.prepareDownload(`https://example.org/ads.php?md5=${hash}`), /Invalid/);
 context.folio.fetchText = () => "<title>Site Unavailable</title>";
-assert.throws(() => source.search("Pride"), /unavailable/);
+await assert.rejects(async () => await source.search("Pride"), /unavailable/);
 console.log("PASS LibGen catalogue, pagination, link validation and unavailable-source handling");
 
 // A blocked mirror (403) falls through to the next official mirror, and the
@@ -50,13 +53,13 @@ context.folio.fetchText = (url) => {
   return `<a href="get.php?md5=${hash}&amp;key=mirror">GET</a>`;
 };
 source.host = "https://libgen.li";
-const mirrored = source.search("Pride and Prejudice", 0, "en", "Pride and Prejudice");
+const mirrored = await source.search("Pride and Prejudice", 0, "en", "Pride and Prejudice");
 assert.equal(mirrored.length, 1);
 assert.equal(source.host, "https://libgen.vg");
 assert.ok(mirrored[0].downloads[0].url.startsWith("https://libgen.vg/ads.php?md5="));
-assert.equal(source.prepareDownload(mirrored[0].downloads[0].url), `https://libgen.vg/get.php?md5=${hash}&key=mirror`);
+assert.equal(await source.prepareDownload(mirrored[0].downloads[0].url), `https://libgen.vg/get.php?md5=${hash}&key=mirror`);
 context.folio.fetchText = () => { throw new Error("answered 403"); };
-assert.throws(() => source.search("Pride"), /No mirror answered.*403/);
+await assert.rejects(async () => await source.search("Pride"), /No mirror answered.*403/);
 console.log("PASS LibGen mirror failover after a 403 and a clear error when every mirror is blocked");
 
 // With folio.fetchFirst, every mirror is asked at once; the first readable
@@ -74,17 +77,17 @@ context.folio.fetchText = (url) => {
   if (url.includes("/index.php?")) return search;
   return `<a href="get.php?md5=${hash}&amp;key=raced">GET</a>`;
 };
-const fast = source.search("Pride and Prejudice", 0, "en", "Pride and Prejudice");
+const fast = await source.search("Pride and Prejudice", 0, "en", "Pride and Prejudice");
 assert.equal(fast.length, 1);
 assert.equal(raced.length, 1);
 assert.equal(raced[0].urls.length, 5);
 assert.equal(raced[0].options.timeout, 12);
 assert.equal(source.host, "https://libgen.gl");
-source.search("Pride and Prejudice", 0, "en", "Pride and Prejudice");
+await source.search("Pride and Prejudice", 0, "en", "Pride and Prejudice");
 assert.equal(raced.length, 1, "a confirmed mirror is used directly");
 source.confirmed = false;
 context.folio.fetchFirst = () => { throw new Error("libgen.li: Timed out | libgen.gl: Timed out"); };
-assert.throws(() => source.search("Pride"), /No mirror answered \(li, gl: timed out\)/);
+await assert.rejects(async () => await source.search("Pride"), /No mirror answered \(li, gl: timed out\)/);
 console.log("PASS LibGen races its mirrors and keeps the fastest");
 
 // libgen.li's title cell (seen on a phone, 2026-11-26): a series link, a
@@ -101,7 +104,7 @@ console.log("PASS LibGen races its mirrors and keeps the fastest");
   context.folio.fetchFirst = undefined;
   context.folio.fetchText = () => table;
   source.confirmed = true;
-  const found = source.search("The Calamity Club stockett", 0, "en", "The Calamity Club");
+  const found = await source.search("The Calamity Club stockett", 0, "en", "The Calamity Club");
   assert.equal(found.length, 1);
   assert.equal(found[0].title, "The Calamity Club");
   assert.deepEqual([...found[0].authors], ["Kathryn Stockett"]);
@@ -119,3 +122,4 @@ console.log("PASS LibGen races its mirrors and keeps the fastest");
   assert.ok(links.every((l) => l.url.endsWith("/ads.php?md5=" + hash) && l.format === "epub"));
   console.log("PASS LibGen offers every mirror's download page, fastest first");
 }
+})().catch((error) => { console.error(error); process.exit(1); });
