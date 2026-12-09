@@ -333,7 +333,7 @@ final class FolioCoverPeek {
 
 /// Shows the peeked cover; put one at the root of each presentation (the app, each sheet).
 struct FolioCoverPeekHost: ViewModifier {
-    @State private var peek = FolioCoverPeek.shared
+    @Environment(FolioCoverPeek.self) private var peek
 
     func body(content: Content) -> some View {
         content.overlay {

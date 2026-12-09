@@ -230,7 +230,7 @@ final class FolioUpdateChecker {
 // MARK: - UI
 
 private struct FolioUpdatePrompt: ViewModifier {
-    @State private var updates = FolioUpdateChecker.shared
+    @Environment(FolioUpdateChecker.self) private var updates
 
     func body(content: Content) -> some View {
         content
@@ -270,7 +270,7 @@ extension View {
 
 /// "Check for Updates" row for the About section.
 struct FolioUpdateRow: View {
-    @State private var updates = FolioUpdateChecker.shared
+    @Environment(FolioUpdateChecker.self) private var updates
 
     var body: some View {
         Button {

@@ -124,7 +124,7 @@ struct FolioMobileSeriesView: View {
 
     @Environment(LibraryStore.self) private var library
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var saved = FolioSavedSeries.shared
+    @Environment(FolioSavedSeries.self) private var saved
     @State private var entries: [HCSeriesBook]
     @State private var loading = false
     @State private var failure: String?
@@ -307,7 +307,7 @@ struct FolioMobileSeriesView: View {
 
 /// Saved series on Home, each opening its series page.
 struct FolioMobileSavedSeriesRow: View {
-    @State private var saved = FolioSavedSeries.shared
+    @Environment(FolioSavedSeries.self) private var saved
 
     var body: some View {
         if !saved.items.isEmpty {

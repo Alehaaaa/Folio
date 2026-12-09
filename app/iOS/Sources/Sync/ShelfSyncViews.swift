@@ -5,7 +5,7 @@ import WebKit
 /// every reading service Folio keeps in step, Hardcover first, then encrypted DNS.
 struct FolioMobileSyncServicesView: View {
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var sync = FolioShelfSync.shared
+    @Environment(FolioShelfSync.self) private var sync
 
     var body: some View {
         Form {
@@ -60,7 +60,7 @@ struct FolioMobileSyncServicesView: View {
 
 struct FolioMobileShelfServiceView: View {
     let service: ShelfService
-    @State private var sync = FolioShelfSync.shared
+    @Environment(FolioShelfSync.self) private var sync
     @State private var login = ""
     @State private var password = ""
     @State private var signingIn = false

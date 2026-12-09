@@ -7,7 +7,7 @@ struct FolioMobileOnboardingView: View {
     let importBooks: () -> Void
 
     @Environment(LibraryStore.self) private var library
-    @State private var reminders = ReadingReminders.shared
+    @Environment(ReadingReminders.self) private var reminders
     @State private var page = 0
 
     var body: some View {

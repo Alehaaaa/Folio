@@ -75,7 +75,7 @@ final class FolioHomeGenreRows {
 struct FolioMobileHomeGenreRows: View {
     var tileWidth: CGFloat
     @Environment(LibraryStore.self) private var store
-    @State private var model = FolioHomeGenreRows.shared
+    @Environment(FolioHomeGenreRows.self) private var model
 
     private func fresh(_ books: [HCBook]) -> [HCBook] {
         FolioReadBooks.shared.unread(books).filter { FolioBookOverrides.shared.libraryCopy(of: $0) == nil }

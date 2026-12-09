@@ -151,6 +151,7 @@ struct FolioApp: App {
         WindowGroup("Folio", id: "main") {
             FolioMacRootView()
                 .folioCoverPeekHost()
+                .folioStores()
                 .tint(FolioTheme.accent)
                 .environment(store)
                 .environment(hc)
@@ -186,6 +187,7 @@ struct FolioApp: App {
             if let id {
                 ReaderWindow(bookID: id)
                     .folioSyncReader(id)
+                    .folioStores()
                     .environment(store)
                     .environment(hc)
                     .environment(gr)

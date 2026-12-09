@@ -45,7 +45,7 @@ struct FolioMobileReaderView: View {
     @State private var pendingSelection: FolioMobileSelection?
     @State private var selectionError: String?
     @State private var noteDraft = ""
-    @State private var annotations = ReadingAnnotationsStore.shared
+    @Environment(ReadingAnnotationsStore.self) private var annotations
     @State private var pdfInteraction = FolioMobilePDFInteraction()
     @State private var lastTick = Date()
     @State private var lastSaved = Date.distantPast

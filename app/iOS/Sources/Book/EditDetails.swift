@@ -170,8 +170,8 @@ struct FolioMobileEditDetails: View {
 
     @Environment(LibraryStore.self) private var library
     @Environment(\.dismiss) private var dismiss
-    @State private var overrides = FolioBookOverrides.shared
-    @State private var extensions = ExtensionStore.shared
+    @Environment(FolioBookOverrides.self) private var overrides
+    @Environment(ExtensionStore.self) private var extensions
     @State private var candidates: [FolioMetadataCandidate] = []
     @State private var loading = true
     @State private var saving = false
@@ -571,7 +571,7 @@ struct FolioMobileEditDetails: View {
 struct FolioMetadataSourcesEditor: View {
     var onChange: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
-    @State private var extensions = ExtensionStore.shared
+    @Environment(ExtensionStore.self) private var extensions
     @State private var order: [String] = ExtensionStore.shared.metadataSources.map(\.id)
 
     var body: some View {

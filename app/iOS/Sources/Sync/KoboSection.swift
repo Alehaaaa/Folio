@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// Settings › Sync › Kobo: your Kobo server's address, and connecting the
 /// Kobo itself to it by editing its settings file over USB.
 struct FolioKoboSection: View {
-    @State private var kobo = FolioKoboSync.shared
+    @Environment(FolioKoboSync.self) private var kobo
     @State private var editingAddress = false
     @State private var typed = ""
     @State private var pickingDrive = false

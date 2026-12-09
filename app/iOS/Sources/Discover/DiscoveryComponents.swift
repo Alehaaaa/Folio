@@ -8,7 +8,7 @@ struct FolioMobileRemoteBookTile: View {
     /// The reading-shelf entry the tile stands for, whose menu it shows.
     var entry: FolioMobileShelfEntry? = nil
     var changed: () -> Void = {}
-    @State private var overrides = FolioBookOverrides.shared
+    @Environment(FolioBookOverrides.self) private var overrides
 
     init(book: HCBook, width: CGFloat? = nil, entry: FolioMobileShelfEntry? = nil, changed: @escaping () -> Void = {}) {
         original = book

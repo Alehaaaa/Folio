@@ -197,7 +197,7 @@ struct FolioMobileListsStrip: View {
 /// Discover's "Lists" row: Hardcover's featured and most liked lists.
 struct FolioMobileFeaturedListsRow: View {
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var store = FolioListsStore.shared
+    @Environment(FolioListsStore.self) private var store
 
     var body: some View {
         Group {
@@ -213,7 +213,7 @@ struct FolioMobileFeaturedListsRow: View {
 struct FolioMobileBookListsRow: View {
     let bookID: Int
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var store = FolioListsStore.shared
+    @Environment(FolioListsStore.self) private var store
 
     var body: some View {
         Group {
@@ -239,7 +239,7 @@ struct FolioMobileListsView: View {
     let route: FolioMobileListsRoute
 
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var store = FolioListsStore.shared
+    @Environment(FolioListsStore.self) private var store
     @State private var query = ""
     @State private var genre: String?
     @State private var results: [HCList] = []

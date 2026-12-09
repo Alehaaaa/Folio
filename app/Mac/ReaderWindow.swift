@@ -9,7 +9,7 @@ struct ReaderWindow: View {
     @Environment(HardcoverClient.self) private var hc
     @Environment(ReaderPrefsStore.self) private var prefsStore
     @Environment(\.colorScheme) private var scheme
-    @State private var annotations = ReadingAnnotationsStore.shared
+    @Environment(ReadingAnnotationsStore.self) private var annotations
 
     @State private var web: WebReaderModel?
     @State private var pdf: PDFReaderModel?

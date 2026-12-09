@@ -30,6 +30,7 @@ struct FolioIOSApp: App {
         WindowGroup {
             FolioMobileRootView()
                 .folioCoverPeekHost()
+                .folioStores()
                 .tint(FolioTheme.accent)
                 .environment(library)
                 .environment(hardcover)

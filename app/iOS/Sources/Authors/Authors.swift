@@ -275,7 +275,7 @@ struct FolioMobileAuthorView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(HardcoverClient.self) private var hardcover
     @Environment(FolioMobileNavigation.self) private var navigation
-    @State private var follows = FolioFollowedAuthors.shared
+    @Environment(FolioFollowedAuthors.self) private var follows
     @State private var author: HCAuthor?
     /// Most-read first.
     @State private var books: [HCBook] = []
@@ -731,7 +731,7 @@ struct FolioMobileAuthorView: View {
 struct FolioMobileAuthorRows: View {
     @Environment(LibraryStore.self) private var store
     @Environment(HardcoverClient.self) private var hardcover
-    @State private var follows = FolioFollowedAuthors.shared
+    @Environment(FolioFollowedAuthors.self) private var follows
     @State private var portraits: [String: URL] = [:]
     @State private var followedBooks: [HCBook] = []
     @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 118

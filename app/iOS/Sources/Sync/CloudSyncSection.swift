@@ -8,7 +8,7 @@ import AppKit
 /// Settings › Sync › Your Devices: one switch for syncing everything, and
 /// where devices meet: Folio's own store (pair by sync code) or a WebDAV server.
 struct FolioCloudSyncSection: View {
-    @State private var sync = FolioCloudSync.shared
+    @Environment(FolioCloudSync.self) private var sync
     @State private var joining = false
     @State private var typedCode = ""
     @State private var badCode = false

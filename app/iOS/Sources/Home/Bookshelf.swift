@@ -12,7 +12,7 @@ struct FolioMobileBookshelf: View {
     /// The nook's books, already in their places.
     let items: [FolioNookItem]
 
-    @State private var nook = FolioNookStore.shared
+    @Environment(FolioNookStore.self) private var nook
     @State private var width: CGFloat = 340
     /// Books are placed only once the bookcase knows its real width. Packing
     /// first into a guessed width put the last book of a shelf on the next
