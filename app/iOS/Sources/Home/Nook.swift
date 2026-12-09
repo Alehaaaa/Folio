@@ -855,7 +855,7 @@ final class FolioSpinePalettes {
         }
     }
 
-    nonisolated(unsafe) private static let spineContext = CIContext(options: [.useSoftwareRenderer: false])
+    nonisolated private static let spineContext = CIContext(options: [.useSoftwareRenderer: false])
 
     private nonisolated static func thumbnail(at url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)

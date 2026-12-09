@@ -107,7 +107,7 @@ final class LibraryStore {
     private func write(waiting: Bool) {
         let snapshot = data
         let url = dataURL
-        let work = {
+        let work: @Sendable () -> Void = {
             let enc = JSONEncoder()
             enc.outputFormatting = [.sortedKeys]
             if let raw = try? enc.encode(snapshot) { try? raw.write(to: url, options: .atomic) }

@@ -328,6 +328,7 @@ struct FolioCachedImage<Placeholder: View>: View {
 
 /// The last Hardcover data shown for each book, so the page opens complete and
 /// refreshes quietly.
+@MainActor
 enum FolioBookPageCache {
     struct Snapshot: Codable {
         var page: HCBookPage

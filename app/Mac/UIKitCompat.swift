@@ -105,6 +105,7 @@ extension Color {
 
 // MARK: - Pasteboard and haptics
 
+@MainActor
 final class UIPasteboard {
     static let general = UIPasteboard()
     var string: String? {

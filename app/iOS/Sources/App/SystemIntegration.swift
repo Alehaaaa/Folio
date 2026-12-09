@@ -97,11 +97,10 @@ enum FolioSystemIntegration {
                 return CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: Self.domain, attributeSet: attributes)
             }
             let index = CSSearchableIndex.default()
-            index.deleteSearchableItems(withDomainIdentifiers: [Self.domain]) { _ in
-                index.indexSearchableItems(items) { error in
-                    if let error { FolioLog.log("Spotlight: \(error.localizedDescription)", "search") }
-                }
-            }
+            do {
+                try await index.deleteSearchableItems(withDomainIdentifiers: [Self.domain])
+                try await index.indexSearchableItems(items)
+            } catch { FolioLog.log("Spotlight: \(error.localizedDescription)", "search") }
         }
     }
 

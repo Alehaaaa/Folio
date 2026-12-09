@@ -136,19 +136,19 @@ final class FolioEncryptedDNSWebProxy: @unchecked Sendable {
         // Default parameters use the app's privacy context, so the name is
         // resolved through the encrypted DNS provider.
         let upstream = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .tcp)
-        var settled = false
+        let settlement = Settlement()
         upstream.stateUpdateHandler = { [weak self] state in
-            guard let self, !settled else { return }
+            guard let self, !settlement.settled else { return }
             switch state {
             case .ready:
-                settled = true
+                settlement.settled = true
                 self.tunnelsOpened += 1
                 let tunnel = Tunnel(client, upstream)
-                let start = {
+                let start: @Sendable () -> Void = {
                     self.pipe(from: client, to: upstream, tunnel: tunnel)
                     self.pipe(from: upstream, to: client, tunnel: tunnel)
                 }
-                let sendFirst = {
+                let sendFirst: @Sendable () -> Void = {
                     if firstBytes.isEmpty { return start() }
                     upstream.send(content: firstBytes, completion: .contentProcessed { _ in start() })
                 }
@@ -158,7 +158,7 @@ final class FolioEncryptedDNSWebProxy: @unchecked Sendable {
                     sendFirst()
                 }
             case .failed, .waiting:
-                settled = true
+                settlement.settled = true
                 upstream.cancel()
                 self.reject(client, status: "502 Bad Gateway")
             default: break
@@ -174,7 +174,10 @@ final class FolioEncryptedDNSWebProxy: @unchecked Sendable {
 
     /// Both directions of one tunnel; both connections end once each
     /// direction has finished, or right away on an error.
-    private final class Tunnel {
+    // Both connections deliver callbacks on the same serial proxy queue.
+    private final class Settlement: @unchecked Sendable { var settled = false }
+
+    private final class Tunnel: @unchecked Sendable {
         let a: NWConnection, b: NWConnection
         var finished = 0
         init(_ a: NWConnection, _ b: NWConnection) { (self.a, self.b) = (a, b) }
@@ -184,14 +187,14 @@ final class FolioEncryptedDNSWebProxy: @unchecked Sendable {
 
     private func pipe(from source: NWConnection, to destination: NWConnection, tunnel: Tunnel) {
         source.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, done, error in
-            let finish = {
+            let finish: @Sendable () -> Void = {
                 if error != nil { return tunnel.fail() }
                 // Half-close: tell the other side this direction is over.
                 destination.send(content: nil, contentContext: .finalMessage, isComplete: true,
                                  completion: .contentProcessed { _ in tunnel.directionDone() })
             }
             if let data, !data.isEmpty {
-                destination.send(content: data, completion: .contentProcessed { sendError in
+                destination.send(content: data, completion: .contentProcessed { [weak self] sendError in
                     if sendError != nil { return tunnel.fail() }
                     if done || error != nil { finish() } else { self?.pipe(from: source, to: destination, tunnel: tunnel) }
                 })

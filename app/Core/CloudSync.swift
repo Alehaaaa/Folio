@@ -886,7 +886,7 @@ final class FolioCloudSync {
                             path: FolioWebDAV.bookPath(name: name, fileName: "\(sha?.prefix(8) ?? "x") \(file.lastPathComponent)")))
         }
         // A few at a time: a whole library goes up in a minute or two.
-        let sent = (try? await Self.inParallel(jobs.count, limit: 4) { i -> CloudSyncFile? in
+        let sent = (try? await Self.inParallel(jobs.count, limit: 4) { [jobs] i -> CloudSyncFile? in
             let job = jobs[i]
             guard let data = try? Data(contentsOf: job.file) else { return nil }
             do {

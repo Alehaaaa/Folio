@@ -491,7 +491,7 @@ final class SourceRuntime: @unchecked Sendable {
                 let outcome: Result<Any?, Error>
                 do { outcome = .success(try await work()) } catch { outcome = .failure(error) }
                 let settled = SourceQueuePayload(value: outcome)
-                queue.async {
+                queue.async { [weak self] in
                     guard let self, !self.closed else { return }
                     let (resolve, reject) = handles.value
                     switch settled.value {
@@ -713,7 +713,7 @@ final class SourceRuntime: @unchecked Sendable {
     /// busy JS queue), then waits for its own queue to release its JSContext.
     /// This also removes the isolated iOS offscreen UIView from its window.
     func close() async {
-        lock.lock(); stopping = true; lock.unlock()
+        lock.withLock { stopping = true }
         // URLSession retains its RedirectGuard delegate until it reports
         // invalidation. Wait for that handoff before this ephemeral runtime
         // can release its delegate/URLSession; otherwise Foundation callbacks
@@ -1214,7 +1214,7 @@ final class ExtensionStore {
         for (id, saved) in savedByID.sorted(by: { ($0.value.builtIn ? 0 : 1, $0.key) < ($1.value.builtIn ? 0 : 1, $1.key) }) {
             guard let script = try? String(contentsOf: dir.appendingPathComponent(saved.file), encoding: .utf8) else { continue }
             let rt = SourceRuntime(script: script, label: id)
-            if id == "metadata-hardcover", saved.builtIn { rt.hardcoverBridge = Self.hardcoverQuery }
+            if id == "metadata-hardcover", saved.builtIn { rt.hardcoverBridge = { query, variables in await Self.hardcoverQuery(query, variables) } }
             rt.configure(saved.config)
             do {
                 let m = try await rt.manifest()
@@ -1802,7 +1802,8 @@ enum BookMatch {
     /// Keys already worked out. Lists ask for the same books on every redraw
     /// (read filters, library checks), and each key runs several regular
     /// expressions, which made scrolling those lists stutter.
-    private static let cache: NSCache<NSString, NSString> = {
+    // NSCache documents concurrent access to its operations as thread-safe.
+    nonisolated(unsafe) private static let cache: NSCache<NSString, NSString> = {
         let cache = NSCache<NSString, NSString>()
         cache.countLimit = 20_000
         return cache
