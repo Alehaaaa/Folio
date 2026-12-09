@@ -54,7 +54,7 @@ enum EditionTitle {
             let numbered = label.contains { Int($0) != nil } || value[range].contains("#")
             let seriesLabel = label.first.map { ["saga", "serie", "series"].contains($0) } ?? false
             let rest = String(value[..<range.lowerBound])
-            guard numbered || seriesLabel || label.contains(where: { ["edition", "edicion", "spanish", "espanol", "bolsillo", "pocket"].contains($0) }),
+            guard numbered || seriesLabel || !Set(label).isDisjoint(with: ["edition", "edicion", "spanish", "espanol", "bolsillo", "pocket"]),
                   !BookAutoMatch.words(rest).isEmpty else { break }
             value = rest
         }
