@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.161",
+          "buildVersion": "162",
+          "date": "2026-12-09",
+          "localizedDescription": "Use Intel macOS 26 runners to avoid ARM64 capacity constraints",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.161-162/Folio-1.0.161-162.ipa",
+          "size": 12545331,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.160",
           "buildVersion": "161",
           "date": "2026-12-08",
