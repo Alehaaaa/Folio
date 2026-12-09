@@ -1,8 +1,10 @@
 import Darwin
 import Foundation
+import os
 import SwiftUI
 #if os(iOS)
 import UIKit
+import MetricKit
 #endif
 
 /// A plain-text runtime log at Documents/Folio.log, visible in the Files app.
@@ -77,6 +79,7 @@ enum FolioLog {
         }
         watchMainThread()
         #if os(iOS)
+        FolioDiagnostics.shared.start()
         NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
         ) { _ in
@@ -130,6 +133,8 @@ enum FolioLog {
         let time = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits)
             .secondFraction(.fractional(3)))
         raw("\(time) [\(category)] \(message)\n")
+        // Also into the system log, where Console filters it by category.
+        Logger(subsystem: "app.folio.reader", category: category).log("\(message, privacy: .public)")
     }
 
     fileprivate static func raw(_ text: String) {
@@ -220,6 +225,7 @@ private struct FolioLogLifecycle: ViewModifier {
                 FolioLog.lastSceneChange = Date()
                 FolioLog.log("Background", "scene")
                 FolioLog.markClosedNormally()
+                LibraryStore.shared.flushSaves()
                 LibraryStore.shared.flushWidgets()
                 FolioSystemIntegration.update(LibraryStore.shared)
             default: break
@@ -239,3 +245,41 @@ struct FolioDebugLogRow: View {
             .foregroundStyle(FolioTheme.muted)
     }
 }
+
+#if os(iOS)
+/// iOS's own crash, hang and disk-write reports (MetricKit). iOS hands them over
+/// on a later launch, with symbolicated stacks the in-process handlers can't get;
+/// each one is noted in Folio.log and saved whole in Documents/Diagnostics.
+final class FolioDiagnostics: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
+    static let shared = FolioDiagnostics()
+
+    func start() {
+        MXMetricManager.shared.add(self)
+    }
+
+    func didReceive(_ payloads: [MXDiagnosticPayload]) {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Diagnostics", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for payload in payloads {
+            let crashes = payload.crashDiagnostics?.count ?? 0
+            let hangs = payload.hangDiagnostics ?? []
+            let writes = payload.diskWriteExceptionDiagnostics?.count ?? 0
+            let cpu = payload.cpuExceptionDiagnostics?.count ?? 0
+            let longest = hangs.map { $0.hangDuration.converted(to: .seconds).value }.max()
+            var parts: [String] = []
+            if crashes > 0 { parts.append("\(crashes) crash\(crashes == 1 ? "" : "es")") }
+            if !hangs.isEmpty {
+                parts.append("\(hangs.count) hang\(hangs.count == 1 ? "" : "s")"
+                    + (longest.map { " (longest \($0.formatted(.number.precision(.fractionLength(1)))) s)" } ?? ""))
+            }
+            if writes > 0 { parts.append("\(writes) heavy disk write report\(writes == 1 ? "" : "s")") }
+            if cpu > 0 { parts.append("\(cpu) CPU report\(cpu == 1 ? "" : "s")") }
+            guard !parts.isEmpty else { continue }
+            let name = "\(payload.timeStampEnd.formatted(.iso8601)).json".replacingOccurrences(of: ":", with: "-")
+            try? payload.jsonRepresentation().write(to: folder.appendingPathComponent(name), options: .atomic)
+            FolioLog.log("iOS reported " + parts.joined(separator: ", ") + ", saved in Diagnostics/\(name)", "diagnostics")
+        }
+    }
+}
+#endif

@@ -110,7 +110,7 @@ jobs:
               "localizedDescription": notes,
               "downloadURL": url,
               "size": os.path.getsize(path),
-              "minOSVersion": "18.0",
+              "minOSVersion": "26.0",
           })
           with open("altstore.json", "w") as f:
               json.dump(feed, f, indent=2, ensure_ascii=False)

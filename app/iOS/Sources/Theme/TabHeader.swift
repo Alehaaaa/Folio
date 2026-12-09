@@ -142,14 +142,10 @@ struct FolioNativeSearchField: NSViewRepresentable {
     }
 }
 #else
-/// Liquid Glass where the system has it, a soft fill before that.
+/// Interactive Liquid Glass behind the search field.
 private struct FolioSearchGlass: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: Capsule())
-        } else {
-            content.background(.regularMaterial, in: Capsule())
-        }
+        content.glassEffect(.regular.interactive(), in: Capsule())
     }
 }
 #endif

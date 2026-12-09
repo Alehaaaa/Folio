@@ -143,6 +143,7 @@ struct FolioApp: App {
         FolioLog.start()
         FolioEncryptedDNS.shared.start()
         DownloadQueue.networkNote = { FolioEncryptedDNS.shared.logNote }
+        FolioNetworkStatus.install()
         FolioShelfSync.install()
     }
 

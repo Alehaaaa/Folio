@@ -46,7 +46,7 @@ def settings(variant, target=False, widget=False):
         "ARCHS": "arm64",
         "CLANG_ENABLE_MODULES": "YES",
         "CODE_SIGNING_ALLOWED": "NO",
-        "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
+        "IPHONEOS_DEPLOYMENT_TARGET": "26.0",
         "ONLY_ACTIVE_ARCH": "YES",
         "SDKROOT": "iphoneos",
         "SWIFT_VERSION": "5.0",

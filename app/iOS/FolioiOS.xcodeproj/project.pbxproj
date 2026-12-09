@@ -337,6 +337,10 @@
 			isa = PBXBuildFile;
 			fileRef = 78D1479071751C234BFBAECC /* Names.swift */;
 		};
+		216F6643686E01E73F3D8D71 /* NetworkStatus.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 34CDBF38B810B3BBF50894AD /* NetworkStatus.swift */;
+		};
 		1955DE0D753BA4A84F5BE7D3 /* OpenLibrary.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 1A2C4AFA1C95F5C330B71BEB /* OpenLibrary.swift */;
@@ -968,6 +972,12 @@
 			path = Names.swift;
 			sourceTree = "<group>";
 		};
+		34CDBF38B810B3BBF50894AD /* NetworkStatus.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = NetworkStatus.swift;
+			sourceTree = "<group>";
+		};
 		1A2C4AFA1C95F5C330B71BEB /* OpenLibrary.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1273,6 +1283,7 @@
 				5D17CE3AB9A94EC09E4D0258 /* LibraryStore.swift */,
 				ACA97979836D1FEACFC63AC7 /* Models.swift */,
 				78D1479071751C234BFBAECC /* Names.swift */,
+				34CDBF38B810B3BBF50894AD /* NetworkStatus.swift */,
 				1A2C4AFA1C95F5C330B71BEB /* OpenLibrary.swift */,
 				DA025035DFBEA50B45EF9A00 /* ReaderPrefs.swift */,
 				23D1E7212746E2C779306CBC /* ReaderScript.swift */,
@@ -1510,6 +1521,7 @@
 				7A48D3240FAC029464E4D5A9 /* LibraryStore.swift in Sources */,
 				EE88EA6A985C9EEFEE8B228D /* Models.swift in Sources */,
 				680B33B3446E245CB065FCDE /* Names.swift in Sources */,
+				216F6643686E01E73F3D8D71 /* NetworkStatus.swift in Sources */,
 				1955DE0D753BA4A84F5BE7D3 /* OpenLibrary.swift in Sources */,
 				CCC9DE81403B4669E2CC014D /* ReaderPrefs.swift in Sources */,
 				29B6F2DD1DCB21E56CFC79A3 /* ReaderScript.swift in Sources */,
@@ -1548,7 +1560,7 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -1580,7 +1592,7 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -1612,7 +1624,7 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -1632,7 +1644,7 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -1652,7 +1664,7 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -1685,7 +1697,7 @@
 				ARCHS = arm64;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
