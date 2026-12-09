@@ -52,7 +52,12 @@ enum EditionTitle {
         while let range = value.range(of: #"\s*[\(\[]([^\(\)\[\]]*)[\)\]]\s*$"#, options: .regularExpression) {
             let label = BookAutoMatch.words(String(value[range]))
             let numbered = label.contains { Int($0) != nil } || value[range].contains("#")
-            let seriesLabel = label.first.map { ["saga", "serie", "series"].contains($0) } ?? false
+            let seriesLabel: Bool
+            if let first = label.first {
+                seriesLabel = ["saga", "serie", "series"].contains(first)
+            } else {
+                seriesLabel = false
+            }
             let rest = String(value[..<range.lowerBound])
             guard numbered || seriesLabel || !Set(label).isDisjoint(with: ["edition", "edicion", "spanish", "espanol", "bolsillo", "pocket"]),
                   !BookAutoMatch.words(rest).isEmpty else { break }
