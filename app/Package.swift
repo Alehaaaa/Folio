@@ -17,6 +17,7 @@ let excludedFromMac = [
     "App/XMLCompat.swift",
     "Downloads/DownloadsView.swift",
     "Downloads/FindSourceView.swift",
+    "Downloads/BackgroundDownloads.swift",
 ].map { "iOS/Sources/" + $0 }
 
 /// The target's root is this folder, so everything beside the compiled

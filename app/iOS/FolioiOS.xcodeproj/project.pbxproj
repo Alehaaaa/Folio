@@ -93,6 +93,10 @@
 			isa = PBXBuildFile;
 			fileRef = 69C47328B81F37076EF7616D /* DiscoveryComponents.swift */;
 		};
+		F292F5204E42D67CA2CA1581 /* BackgroundDownloads.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = CB84DB900B6498657739AB16 /* BackgroundDownloads.swift */;
+		};
 		BEFC741FDECEA45A268FFAD9 /* DownloadsView.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 7966D6E24918599539953B29 /* DownloadsView.swift */;
@@ -604,6 +608,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "Discover/DiscoveryComponents.swift";
+			sourceTree = "<group>";
+		};
+		CB84DB900B6498657739AB16 /* BackgroundDownloads.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Downloads/BackgroundDownloads.swift";
 			sourceTree = "<group>";
 		};
 		7966D6E24918599539953B29 /* DownloadsView.swift */ = {
@@ -1214,6 +1224,7 @@
 				7B39FCF7E473931B4BEA3B2D /* DiscoverFeed.swift */,
 				B2218680A04450EB88030BB3 /* DiscoverView.swift */,
 				69C47328B81F37076EF7616D /* DiscoveryComponents.swift */,
+				CB84DB900B6498657739AB16 /* BackgroundDownloads.swift */,
 				7966D6E24918599539953B29 /* DownloadsView.swift */,
 				EDD0C77199B7CA8D3C1A3B2B /* FindSourceView.swift */,
 				DE0956DC807679233AE53036 /* SourcesView.swift */,
@@ -1460,6 +1471,7 @@
 				6F4281A2FBD6DF9D76C533A7 /* DiscoverFeed.swift in Sources */,
 				9AD79D44EDA703B7C09ED3CD /* DiscoverView.swift in Sources */,
 				04002B3DF4C9F411937A169D /* DiscoveryComponents.swift in Sources */,
+				F292F5204E42D67CA2CA1581 /* BackgroundDownloads.swift in Sources */,
 				BEFC741FDECEA45A268FFAD9 /* DownloadsView.swift in Sources */,
 				B20ABE2BFEF5C1035498E6A7 /* FindSourceView.swift in Sources */,
 				7EC697B1CB6DC9D172FE3BD4 /* SourcesView.swift in Sources */,
