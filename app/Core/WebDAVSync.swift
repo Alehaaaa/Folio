@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import CryptoKit
 import Security
 
@@ -118,11 +119,10 @@ struct FolioWebDAV: Sendable {
     }
 
     /// The last document read, by its ETag, so an unchanged one isn't downloaded again.
-    private final class DocumentCache: @unchecked Sendable {
-        private let lock = NSLock()
-        private var entries: [URL: (etag: String, channel: CloudSyncChannel)] = [:]
-        func get(_ url: URL) -> (etag: String, channel: CloudSyncChannel)? { lock.withLock { entries[url] } }
-        func set(_ url: URL, _ value: (etag: String, channel: CloudSyncChannel)?) { lock.withLock { entries[url] = value } }
+    private final class DocumentCache: Sendable {
+        private let entries = Mutex<[URL: (etag: String, channel: CloudSyncChannel)]>([:])
+        func get(_ url: URL) -> (etag: String, channel: CloudSyncChannel)? { entries.withLock { $0[url] } }
+        func set(_ url: URL, _ value: (etag: String, channel: CloudSyncChannel)?) { entries.withLock { $0[url] = value } }
     }
     private static let cache = DocumentCache()
 
@@ -160,11 +160,10 @@ struct FolioWebDAV: Sendable {
         }
     }
 
-    private final class Counter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var counts: [URL: Int] = [:]
-        func get(_ url: URL) -> Int? { lock.withLock { counts[url] } }
-        func set(_ url: URL, _ value: Int) { lock.withLock { counts[url] = value } }
+    private final class Counter: Sendable {
+        private let counts = Mutex<[URL: Int]>([:])
+        func get(_ url: URL) -> Int? { counts.withLock { $0[url] } }
+        func set(_ url: URL, _ value: Int) { counts.withLock { $0[url] = value } }
     }
     private static let unreadable = Counter()
 

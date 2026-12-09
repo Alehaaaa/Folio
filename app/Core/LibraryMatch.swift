@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Whether a catalogue book (Hardcover, Open Library, a source result) and a
 /// library copy are the same book, whatever edition, catalogue or file wrote
@@ -37,22 +38,15 @@ enum LibraryMatch {
 
     /// Lists ask for the same titles on every redraw, and each form runs a few
     /// regular expressions.
-    private final class FormCache: @unchecked Sendable {
-        let lock = NSLock()
-        var forms: [String: Forms] = [:]
-    }
-    private static let cache = FormCache()
+    private static let cache = Mutex<[String: Forms]>([:])
 
     static func forms(of title: String) -> Forms {
-        cache.lock.lock()
-        let hit = cache.forms[title]
-        cache.lock.unlock()
-        if let hit { return hit }
+        if let hit = cache.withLock({ $0[title] }) { return hit }
         let value = computeForms(title)
-        cache.lock.lock()
-        if cache.forms.count > 20_000 { cache.forms.removeAll() }
-        cache.forms[title] = value
-        cache.lock.unlock()
+        cache.withLock { forms in
+            if forms.count > 20_000 { forms.removeAll() }
+            forms[title] = value
+        }
         return value
     }
 

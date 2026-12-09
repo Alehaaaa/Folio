@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import WebKit
 import CryptoKit
 #if os(iOS)
@@ -113,17 +114,15 @@ final class ExtensionBrowser: @unchecked Sendable {
     }
 }
 
-private final class BrowserResponseBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Result<String, Error>?
+private final class BrowserResponseBox: Sendable {
+    private let value = Mutex<Result<String, Error>?>(nil)
 
     func set(_ newValue: Result<String, Error>) {
-        lock.lock(); value = newValue; lock.unlock()
+        value.withLock { $0 = newValue }
     }
 
     func result() throws -> String {
-        lock.lock(); defer { lock.unlock() }
-        return try (value ?? .failure(ExtensionError(message: "Browser did not respond."))).get()
+        try (value.withLock { $0 } ?? .failure(ExtensionError(message: "Browser did not respond."))).get()
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import CryptoKit
 import JavaScriptCore
 import Observation
@@ -1836,68 +1837,70 @@ enum BookMatch {
 
 /// One request's outcome, handed from URLSession's queue to the waiting
 /// extension queue.
-private final class FetchBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Result<String, Error>?
-    func set(_ result: Result<String, Error>) { lock.lock(); value = result; lock.unlock() }
-    func get() -> Result<String, Error>? { lock.lock(); defer { lock.unlock() }; return value }
+private final class FetchBox: Sendable {
+    private let value = Mutex<Result<String, Error>?>(nil)
+    func set(_ result: Result<String, Error>) { value.withLock { $0 = result } }
+    func get() -> Result<String, Error>? { value.withLock { $0 } }
 }
 
 /// Collects a mirror race: the first success wins; the waiter is woken by that
 /// success or once every request has failed.
-private final class FetchRace: @unchecked Sendable {
-    private let lock = NSLock()
+private final class FetchRace: Sendable {
+    private struct State {
+        var errors: [Int: Error] = [:]
+        var won: (Int, String)?
+        var signalled = false
+    }
+    private let state = Mutex(State())
     private let count: Int
-    private var errors: [Int: Error] = [:]
-    private var won: (Int, String)?
-    private var signalled = false
 
     init(count: Int) { self.count = count }
 
     /// Records an outcome; true exactly once, when the waiter should wake.
     func finish(_ index: Int, _ result: Result<String, Error>) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard !signalled else { return false }
-        switch result {
-        case .success(let text):
-            won = (index, text)
-            signalled = true
-        case .failure(let error):
-            errors[index] = error
-            signalled = errors.count == count
+        state.withLock { s in
+            guard !s.signalled else { return false }
+            switch result {
+            case .success(let text):
+                s.won = (index, text)
+                s.signalled = true
+            case .failure(let error):
+                s.errors[index] = error
+                s.signalled = s.errors.count == count
+            }
+            return s.signalled
         }
-        return signalled
     }
 
-    var winner: (Int, String)? { lock.lock(); defer { lock.unlock() }; return won }
-    func error(_ index: Int) -> Error? { lock.lock(); defer { lock.unlock() }; return errors[index] }
+    var winner: (Int, String)? { state.withLock { $0.won } }
+    func error(_ index: Int) -> Error? { state.withLock { $0.errors[index] } }
 }
 
 /// Sources whose search Folio stopped waiting for; their late events are dropped.
-private final class SearchMute: @unchecked Sendable {
-    private let lock = NSLock()
-    private var names: Set<String> = []
-    func mute(_ name: String) { lock.lock(); names.insert(name); lock.unlock() }
-    func isMuted(_ name: String) -> Bool { lock.lock(); defer { lock.unlock() }; return names.contains(name) }
+private final class SearchMute: Sendable {
+    private let names = Mutex<Set<String>>([])
+    func mute(_ name: String) { _ = names.withLock { $0.insert(name) } }
+    func isMuted(_ name: String) -> Bool { names.withLock { $0.contains(name) } }
 }
 
 /// Process-wide notes that sources keep across their per-job runtimes.
-final class SourceMemo: @unchecked Sendable {
+final class SourceMemo: Sendable {
     static let shared = SourceMemo()
-    private let lock = NSLock()
-    private var notes: [String: (value: String, until: Date)] = [:]
+    private let notes = Mutex<[String: (value: String, until: Date)]>([:])
 
     func set(_ key: String, _ value: String, seconds: Double) {
-        lock.lock(); defer { lock.unlock() }
-        if seconds <= 0 { notes[key] = nil; return }
-        notes[key] = (value, Date().addingTimeInterval(min(seconds, 86_400)))
-        if notes.count > 200 { notes = notes.filter { $0.value.until > Date() } }
+        notes.withLock { notes in
+            if seconds <= 0 { notes[key] = nil; return }
+            notes[key] = (value, Date().addingTimeInterval(min(seconds, 86_400)))
+            if notes.count > 200 { notes = notes.filter { $0.value.until > Date() } }
+        }
     }
 
     func get(_ key: String) -> String? {
-        lock.lock(); defer { lock.unlock() }
-        guard let note = notes[key] else { return nil }
-        if note.until <= Date() { notes[key] = nil; return nil }
-        return note.value
+        notes.withLock { notes in
+            guard let note = notes[key] else { return nil }
+            if note.until <= Date() { notes[key] = nil; return nil }
+            return note.value
+        }
     }
 }

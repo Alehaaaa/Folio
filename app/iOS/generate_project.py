@@ -68,7 +68,7 @@ def settings(variant, target=False, widget=False):
             "PRODUCT_NAME": "Folio",
             "SUPPORTS_MACCATALYST": "NO",
             "SUPPORTED_PLATFORMS": '"iphoneos iphonesimulator"',
-            "SWIFT_STRICT_CONCURRENCY": "minimal",
+            "SWIFT_STRICT_CONCURRENCY": "complete",
             "TARGETED_DEVICE_FAMILY": '"1,2"',
         })
     elif widget:
@@ -87,7 +87,7 @@ def settings(variant, target=False, widget=False):
             "SKIP_INSTALL": "YES",
             "SUPPORTS_MACCATALYST": "NO",
             "SUPPORTED_PLATFORMS": '"iphoneos iphonesimulator"',
-            "SWIFT_STRICT_CONCURRENCY": "minimal",
+            "SWIFT_STRICT_CONCURRENCY": "complete",
             "TARGETED_DEVICE_FAMILY": '"1,2"',
         })
     else:

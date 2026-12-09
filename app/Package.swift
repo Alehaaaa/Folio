@@ -46,7 +46,7 @@ let package = Package(
             path: ".",
             exclude: notMac,
             sources: ["Core", "iOS/Sources", "Mac"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
         ),
         // Swift Testing: `swift test` in app/. The checks/ scripts that need
         // network, simulators or stand-in types stay where they are.
