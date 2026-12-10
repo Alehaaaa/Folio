@@ -31,6 +31,8 @@ async function api(route) {
   if (method === "userinfo" && params.getauth) {
     if (params.passworddigest) return json({ result: 1000, error: "Log in required." }); // as the real pCloud does now
     const ok = params.password === "secret";
+    // A new device: pCloud emails a code and wants it before signing in.
+    if (ok && params.username.startsWith("coded") && params.code !== "424242") return json({ result: 1022, error: "Please provide 'code'." });
     if (!ok) return json({ result: 2000, error: "Log in failed." });
     if (u.host !== "eapi.pcloud.com") return json({ result: 2321, error: "This user is on another location." });
     const t = crypto.randomBytes(8).toString("hex"); tokens.add(t); return json({ result: 0, auth: t, email: params.username });
@@ -94,6 +96,12 @@ await A.evaluate(async () => (await import("./js/sync.js")).syncNow()); await A.
 check("An EPUB dropped in the folder joins the library", (await A.evaluate(async () => (await import("./js/library.js")).library.books.map((x) => x.title))).includes("Emma"));
 const B = await device("B");
 await signIn(B, "secret");
+const C = await device("C");
+await C.click("[data-b=pcloud]"); await C.waitForTimeout(300);
+await C.fill("[name=email]", "coded@example.com"); await C.fill("[name=password]", "secret"); await C.click("[data-go]"); await C.waitForTimeout(1500);
+const asked = await C.isVisible("[name=code]");
+await C.fill("[name=code]", "424 242"); await C.click("[data-go]"); await C.waitForTimeout(4000);
+check("A new device is asked for pCloud's emailed code, then signs in", asked && await C.evaluate(() => !!JSON.parse(localStorage.getItem("folio.sync.pcloud") || "null")?.auth));
 const remote = await B.evaluate(async () => [...(await import("./js/sync.js")).sync.remote.keys()]);
 check("Device B lists both books", remote.length === 2, remote.join(", "));
 for (const n of remote) await B.evaluate(async (n) => (await import("./js/sync.js")).want(n), n);

@@ -614,6 +614,7 @@ function syncSettings(page) {
     const s = sheet("pCloud", `<div class="group">
         <label class="row"><span class="label">Email</span><input name="email" type="text" inputmode="email" value="${esc(c.email || "")}" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
         <label class="row"><span class="label">Password</span><input name="password" type="password" autocomplete="current-password"></label>
+        <label class="row" data-coderow hidden><span class="label">Code</span><input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="From pCloud"></label>
         <label class="row"><span class="label">Folder</span><input name="folder" type="text" value="${esc(c.folder || "")}" placeholder="Top of your pCloud" autocapitalize="off" spellcheck="false"></label>
       </div>
       <p class="group-foot">Leave Folder empty if your WebDAV address in the app is just ewebdav.pcloud.com (or webdav.pcloud.com). If it ends in a folder, type that folder here, so both use the same Folio folder.</p>
@@ -624,8 +625,11 @@ function syncSettings(page) {
       const v = (n) => s.body.querySelector(`[name=${n}]`).value;
       if (!v("email").trim() || !v("password")) return (s.body.querySelector("[data-err]").textContent = "Type your pCloud email and password.");
       go.disabled = true; go.textContent = "Signing In…";
-      try { await usePCloud(v("email"), v("password"), v("folder")); s.close(); draw(); toast("Syncing through pCloud"); }
-      catch (e) { s.body.querySelector("[data-err]").textContent = String(e.message || e); go.disabled = false; go.textContent = "Sign In"; }
+      try { await usePCloud(v("email"), v("password"), v("folder"), v("code")); s.close(); draw(); toast("Syncing through pCloud"); }
+      catch (e) {
+        if (e.needsCode) { const row = s.body.querySelector("[data-coderow]"); row.hidden = false; row.querySelector("input").focus(); }
+        s.body.querySelector("[data-err]").textContent = String(e.message || e); go.disabled = false; go.textContent = "Sign In";
+      }
     };
   };
   const davSheet = () => {

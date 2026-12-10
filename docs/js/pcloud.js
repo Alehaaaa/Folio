@@ -37,23 +37,42 @@ class PCloudError extends DAVError {
  * pCloud no longer accepts its digest sign-in (always "Log in required"), so
  * the password goes to pCloud itself over HTTPS, as its docs allow, first in a
  * form body and, if pCloud doesn't read that, in the request. */
-export async function signIn(email, password) {
+export class NeedsCode extends DAVError {
+  constructor(message) { super(401, message); this.needsCode = true; }
+}
+
+const send = async (host, method, fields) => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v != null && v !== "") form.append(k, String(v));
+  let j = await call(host, method, {}, form);
+  if (j.result === 1000) j = await call(host, method, fields);
+  return j;
+};
+
+/** code: the one-time code pCloud asks for (by email for a new device, or the
+ * two-factor app), when it asked for one. */
+export async function signIn(email, password, code = "") {
   let last = null;
+  code = String(code || "").replace(/\s+/g, "");
   for (const host of HOSTS) {
-    const fields = { getauth: 1, logout: 1, username: email, password, device: "Folio Web" };
-    const form = new FormData();
-    for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
-    let j = await call(host, "userinfo", {}, form);
-    if (j.result === 1000) j = await call(host, "userinfo", fields);
+    const fields = { getauth: 1, logout: 1, username: email, password, device: "Folio Web", code: code || null, trustdevice: code ? 1 : null };
+    let j = await send(host, "userinfo", fields);
+    // Two-factor: the password was right; the code finishes the sign-in.
+    if (j.result === 2297) {
+      if (!code) throw new NeedsCode("Type the code from your two-factor app (or the one pCloud sent you)");
+      j = await send(host, "tfa_login", { token: j.token, code, trustdevice: 1, getauth: 1, device: "Folio Web" });
+    }
     if (j.result === 0 && j.auth) return { auth: j.auth, host, email: j.email || email };
     last = j;
+    // pCloud asks for a code it emails when it doesn't know the device yet.
+    if (/\bcode\b/i.test(j.error || "") && !code) throw new NeedsCode("pCloud sent a sign-in code to your email. Type it here");
     // 2000 on one location can mean the account lives on the other one.
     if (j.result !== 2000 && j.result !== 2321) break;
   }
   if (last?.result === 2000) throw new DAVError(401, "pCloud refused that email or password");
-  if (last?.result === 2297) throw new DAVError(401, "Your pCloud account uses two-factor sign-in, which this page can't do yet");
   if (last?.result === 4000) throw new DAVError(429, "pCloud saw too many sign-in attempts. Wait a few minutes and try again");
-  throw new PCloudError(last || { result: -1 });
+  if (code && /code/i.test(last?.error || "")) throw new NeedsCode(`pCloud didn't accept that code (${last.error})`);
+  throw new PCloudError({ ...(last || { result: -1 }), error: `${last?.error || "pCloud error"} (${last?.result ?? "?"})` });
 }
 
 export class PCloud {

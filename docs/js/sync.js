@@ -131,8 +131,8 @@ export async function useWebDAV(address, user, password) {
 export function useFolioStore() { switchBackend("folio"); }
 
 /** Signs in to pCloud (only a token is kept) and syncs through the Folio folder there. */
-export async function usePCloud(email, password, folder = "") {
-  const session = await pcloudSignIn(email.trim(), password);
+export async function usePCloud(email, password, folder = "", code = "") {
+  const session = await pcloudSignIn(email.trim(), password, code);
   const conf = { ...session, folder: folder.trim() };
   await new PCloud(conf).check();
   prefs.set("sync.pcloud", conf);
