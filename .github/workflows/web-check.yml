@@ -37,6 +37,9 @@ jobs:
           (cd docs && nohup python3 -m http.server 8099 > /dev/null 2>&1 &)
           sleep 3
           cd checks/web && node webdav-sync.mjs http://localhost:8099/ http://127.0.0.1:8098/dav/ /tmp/davroot | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+      - name: Two browsers sync through pCloud's API (fake pCloud)
+        timeout-minutes: 3
+        run: cd checks/web && node pcloud-sync.mjs http://localhost:8099/ | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
       - name: WebDAV servers a browser can reach (report only)
         if: always()
         continue-on-error: true

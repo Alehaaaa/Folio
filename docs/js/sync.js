@@ -10,6 +10,7 @@ import { prefs, emit, on } from "./db.js";
 import { library, syncKeys, syncName, save, importEPUB, fileFor, book } from "./library.js";
 import { request } from "./net.js";
 import { DAV, baseURL, bookPath, davName } from "./webdav.js";
+import { PCloud, signIn as pcloudSignIn } from "./pcloud.js";
 import { db } from "./db.js";
 
 const STORE = "https://textdb.dev/api/data/";
@@ -95,9 +96,10 @@ export const sync = {
     return c;
   },
   set code(c) { prefs.set("sync.code", c); prefs.set("sync.state", null); requestSync(0); },
-  /** Where devices meet: "folio" (textdb.dev, sealed with the code) or "webdav". */
+  /** Where devices meet: "folio" (textdb.dev, sealed with the code), "webdav", or "pcloud" (pCloud's API, same folder as its WebDAV). */
   get backend() { return prefs.get("sync.backend", "folio"); },
   get dav() { return prefs.get("sync.dav", { address: "", user: "", password: "" }); },
+  get pcloud() { return prefs.get("sync.pcloud", null); },
   syncing: false,
   lastSync: null,
   lastError: null,
@@ -110,6 +112,7 @@ export const sync = {
 
 /** The WebDAV server for this round, when that's where devices meet. */
 function configuredDAV() {
+  if (sync.backend === "pcloud") return sync.pcloud?.auth ? new PCloud(sync.pcloud) : null;
   if (sync.backend !== "webdav") return null;
   const c = sync.dav, base = baseURL(c.address);
   return base ? new DAV(base, c.user, c.password) : null;
@@ -126,6 +129,22 @@ export async function useWebDAV(address, user, password) {
   sync.enabled = true; // and sync now
 }
 export function useFolioStore() { switchBackend("folio"); }
+
+/** Signs in to pCloud (only a token is kept) and syncs through the Folio folder there. */
+export async function usePCloud(email, password, folder = "") {
+  const session = await pcloudSignIn(email.trim(), password);
+  const conf = { ...session, folder: folder.trim() };
+  await new PCloud(conf).check();
+  prefs.set("sync.pcloud", conf);
+  switchBackend("pcloud");
+  sync.enabled = true;
+}
+export function signOutPCloud() {
+  const c = sync.pcloud;
+  if (c?.auth) fetch(`https://${c.host}/logout?auth=${encodeURIComponent(c.auth)}`, { credentials: "omit" }).catch(() => {});
+  prefs.set("sync.pcloud", null);
+  if (sync.backend === "pcloud") { switchBackend("folio"); sync.enabled = false; }
+}
 
 function switchBackend(next) {
   if (next === sync.backend) { requestSync(0); return; }
@@ -249,6 +268,7 @@ async function oneRound() {
   const code = sync.code;
   dav = configuredDAV();
   if (sync.backend === "webdav" && !dav) throw new Error("Set up your WebDAV server");
+  if (sync.backend === "pcloud" && !dav) throw new Error("Sign in to pCloud");
   let s = state();
   const channel = await load(code);
   const peers = Object.entries(channel.devices).filter(([id]) => id !== s.deviceID).map(([, d]) => d);

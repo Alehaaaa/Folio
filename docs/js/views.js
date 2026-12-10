@@ -8,7 +8,7 @@ import { openReader, THEMES } from "./reader.js";
 import * as catalog from "./catalog.js";
 import { queue, enqueue, enqueuePicked, cancel, retry, dismiss, clearFinished, findCopies, preferred } from "./downloads.js";
 import { extStore, ordered, isEnabled, setEnabled, configFor, setConfig, move, checkForUpdates, installFromURL, removeExtension, invoke } from "./extensions.js";
-import { sync, syncNow, displayCode, normalizedCode, want, wanted, values, useWebDAV, useFolioStore } from "./sync.js";
+import { sync, syncNow, displayCode, normalizedCode, want, wanted, values, useWebDAV, useFolioStore, usePCloud, signOutPCloud } from "./sync.js";
 import { proxyList, DEFAULT_PROXIES } from "./net.js";
 import { go, importFiles } from "./app.js";
 import { hc, hasToken, loadShelves, pushStatus, pushRating, trending as hcTrending, signOut } from "./hardcover.js";
@@ -545,13 +545,18 @@ const VERSION = "1.0";
 
 function syncSettings(page) {
   const draw = () => {
-    const code = sync.code, onDAV = sync.backend === "webdav", davHost = (() => { try { return new URL(sync.dav.address).host; } catch { return "Not set"; } })();
+    const code = sync.code, backend = sync.backend, onDAV = backend === "webdav", onPC = backend === "pcloud", davHost = (() => { try { return new URL(sync.dav.address).host; } catch { return "Not set"; } })();
     page.innerHTML = `<button class="back" onclick="location.hash='#/settings'">${icon.back} Settings</button>` + header("Folio Sync") + `
       <div class="group"><div class="row"><span class="label">Sync this browser</span>${toggleHTML(sync.enabled, "data-on")}</div></div>
       <p class="group-foot">Your library, reading progress, statuses, the nook, the reader's look and your extensions stay in step with Folio on your iPhone and Mac. Book files come over when you open them.</p>
       <div class="group-title">Sync through</div>
-      <div class="segmented" style="margin:0 0 10px"><button data-b="folio" class="${onDAV ? "" : "active"}">Folio</button><button data-b="webdav" class="${onDAV ? "active" : ""}">WebDAV</button></div>
-      ${onDAV ? `<div class="group">
+      <div class="segmented" style="margin:0 0 10px"><button data-b="folio" class="${backend === "folio" ? "active" : ""}">Folio</button><button data-b="webdav" class="${onDAV ? "active" : ""}">WebDAV</button><button data-b="pcloud" class="${onPC ? "active" : ""}">pCloud</button></div>
+      ${onPC ? `<div class="group">
+        <button class="row" data-pc><span class="label">Account</span><span class="value">${esc(sync.pcloud?.email || "Not signed in")}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button>
+        ${sync.pcloud ? `<button class="row" data-pcout><span class="label" style="color:var(--red, #b3261e)">Sign Out of pCloud</span></button>` : ""}
+      </div>
+      <p class="group-foot">The same Folio folder your iPhone and Mac use through pCloud's WebDAV: library.json, and every book in Folio/Books. This page talks to pCloud's own API directly; your password goes only to pCloud and isn't kept, just the sign-in pCloud gives back.</p>`
+      : onDAV ? `<div class="group">
         <button class="row" data-dav><span class="label">Server</span><span class="value">${esc(davHost)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button>
       </div>
       <p class="group-foot">Devices meet in a Folio folder on your server: library.json, and every book's file in Folio/Books, so any device can take it at any time. EPUBs you drop into that folder join your library. Use the same server on every device.</p>`
@@ -567,12 +572,15 @@ function syncSettings(page) {
       </div>` : ""}`;
     page.querySelector("[data-on]").onchange = (e) => {
       if (e.target.checked && onDAV && !sync.dav.address) { e.target.checked = false; return davSheet(); }
+      if (e.target.checked && onPC && !sync.pcloud) { e.target.checked = false; return pcloudSheet(); }
       sync.enabled = e.target.checked; draw();
     };
     page.querySelectorAll("[data-b]").forEach((b) => b.onclick = () => {
-      if (b.dataset.b === "folio") { useFolioStore(); draw(); } else davSheet();
+      if (b.dataset.b === "folio") { useFolioStore(); draw(); } else if (b.dataset.b === "pcloud") pcloudSheet(); else davSheet();
     });
     page.querySelector("[data-dav]")?.addEventListener("click", davSheet);
+    page.querySelector("[data-pc]")?.addEventListener("click", pcloudSheet);
+    page.querySelector("[data-pcout]")?.addEventListener("click", () => { signOutPCloud(); draw(); toast("Signed out of pCloud"); });
     page.querySelector("[data-copy]")?.addEventListener("click", () => { navigator.clipboard?.writeText(code); toast("Sync code copied"); });
     page.querySelector("[data-now]")?.addEventListener("click", () => syncNow());
     page.querySelector("[data-pair]")?.addEventListener("click", () => {
@@ -586,6 +594,25 @@ function syncSettings(page) {
       };
     });
   };
+  const pcloudSheet = () => {
+    const c = sync.pcloud || {};
+    const s = sheet("pCloud", `<div class="group">
+        <label class="row"><span class="label">Email</span><input name="email" type="text" inputmode="email" value="${esc(c.email || "")}" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+        <label class="row"><span class="label">Password</span><input name="password" type="password" autocomplete="current-password"></label>
+        <label class="row"><span class="label">Folder</span><input name="folder" type="text" value="${esc(c.folder || "")}" placeholder="Top of your pCloud" autocapitalize="off" spellcheck="false"></label>
+      </div>
+      <p class="group-foot">Leave Folder empty if your WebDAV address in the app is just ewebdav.pcloud.com (or webdav.pcloud.com). If it ends in a folder, type that folder here, so both use the same Folio folder.</p>
+      <p class="small" data-err style="color:var(--red, #b3261e)"></p>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn" data-go>Sign In</button></div>`);
+    const go = s.body.querySelector("[data-go]");
+    go.onclick = async () => {
+      const v = (n) => s.body.querySelector(`[name=${n}]`).value;
+      if (!v("email").trim() || !v("password")) return (s.body.querySelector("[data-err]").textContent = "Type your pCloud email and password.");
+      go.disabled = true; go.textContent = "Signing In…";
+      try { await usePCloud(v("email"), v("password"), v("folder")); s.close(); draw(); toast("Syncing through pCloud"); }
+      catch (e) { s.body.querySelector("[data-err]").textContent = String(e.message || e); go.disabled = false; go.textContent = "Sign In"; }
+    };
+  };
   const davSheet = () => {
     const c = sync.dav;
     const field = (name, label, value, type = "text", ph = "") => `<label class="row"><span class="label">${label}</span><input name="${name}" type="${type}" value="${esc(value || "")}" placeholder="${esc(ph)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
@@ -594,7 +621,7 @@ function syncSettings(page) {
         ${field("user", "User", c.user)}
         ${field("password", "Password", "", "password", c.password ? "Saved password" : "Password")}
       </div>
-      <p class="group-foot">Nextcloud, ownCloud, a NAS, Koofr, pCloud… Folio makes a Folio folder there. The password stays in this browser. A browser can only reach a server that allows this site (CORS), so some services work in the app but not here.</p>
+      <p class="group-foot">Nextcloud, ownCloud, a NAS… Folio makes a Folio folder there. The password stays in this browser. A browser can only reach a server that allows this site (CORS), so some services work in the app but not here.</p>
       <p class="small" data-err style="color:var(--red, #b3261e)"></p>
       <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn" data-go>Connect</button></div>`);
     const go = s.body.querySelector("[data-go]");

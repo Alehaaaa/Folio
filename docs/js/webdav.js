@@ -54,6 +54,7 @@ function blockedMessage(url) {
   let host = "";
   try { host = new URL(url).hostname; } catch {}
   const known = BLOCKING.find(([re]) => re.test(host));
+  if (known?.[1] === "pCloud") return "pCloud's WebDAV blocks web pages. Choose Sync through › pCloud instead: it uses the same Folio folder through pCloud's own API.";
   if (known) return `${known[1]} blocks connections from web pages, so it can't sync with Folio Web. It still works in the Folio app on your iPhone and Mac.`;
   return `${host || "This server"} didn't let this page connect. Browsers can only reach a WebDAV server that allows other sites (CORS), so it may still work in the Folio app.`;
 }

@@ -33,5 +33,7 @@ for host in api.pcloud.com eapi.pcloud.com; do
     echo "| $m $host/getdigest | ${st:-no answer} | ${ao:--} | ${am:--} | ${ah:--} |"
   done
   echo "body: $(head -c 200 /tmp/body)"
+  st=$(curl -s -m 15 -o /tmp/body -w "%{http_code}" -X POST -H "Origin: $origin" -H "Content-Type: application/x-www-form-urlencoded" --data "x=1" "https://$host/getdigest")
+  echo "POST form $host/getdigest: $st $(head -c 120 /tmp/body | tr -d '\n')"
 done
 exit 0
