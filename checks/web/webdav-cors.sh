@@ -17,4 +17,21 @@ for u in https://webdav.pcloud.com/ https://ewebdav.pcloud.com/ https://app.koof
   ah=$(echo "$h" | grep -i -m1 '^access-control-allow-headers:' | cut -d' ' -f2-)
   echo "| $u | ${st:-no answer} | ${ao:--} | ${am:--} | ${ah:--} |"
 done
+echo
+echo "pCloud's own API (what pcloud-sdk-js uses in browsers):"
+echo
+echo "| Request | Status | Allow-Origin | Allow-Methods | Allow-Headers |"
+echo "|---|---|---|---|---|"
+for host in api.pcloud.com eapi.pcloud.com; do
+  for m in OPTIONS GET; do
+    if [ $m = OPTIONS ]; then extra=(-X OPTIONS -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type"); else extra=(); fi
+    h=$(curl -s -m 15 -o /tmp/body -D - "${extra[@]}" "https://$host/getdigest" -H "Origin: $origin" | tr -d '\r')
+    st=$(echo "$h" | grep -m1 '^HTTP' | cut -d' ' -f2)
+    ao=$(echo "$h" | grep -i -m1 '^access-control-allow-origin:' | cut -d' ' -f2-)
+    am=$(echo "$h" | grep -i -m1 '^access-control-allow-methods:' | cut -d' ' -f2-)
+    ah=$(echo "$h" | grep -i -m1 '^access-control-allow-headers:' | cut -d' ' -f2-)
+    echo "| $m $host/getdigest | ${st:-no answer} | ${ao:--} | ${am:--} | ${ah:--} |"
+  done
+  echo "body: $(head -c 200 /tmp/body)"
+done
 exit 0
