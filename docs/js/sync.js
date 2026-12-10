@@ -293,15 +293,7 @@ async function oneRound() {
   const theyWant = new Set(peers.flatMap((d) => d.wants || []));
   for (const name of Object.keys(s.offers)) if (!theyWant.has(name)) delete s.offers[name];
 
-  const doc = {
-    deviceName: deviceName(), platform: "web", savedAt: Date.now(),
-    books: mine.map((b) => ({ ...record(b), updatedAt: s.stamps[b.id]?.updatedAt || now })).sort((a, b) => b.updatedAt - a.updatedAt),
-  };
-  if (Object.keys(allValues).length) doc.values = allValues;
-  const recent = Object.fromEntries(Object.entries(tombstones).filter(([, t]) => t > now - 90 * 86400e3));
-  if (Object.keys(recent).length) doc.removed = recent;
-  if (s.wants.length) doc.wants = [...s.wants].sort();
-  if (Object.keys(s.offers).length) doc.files = s.offers;
+  const doc = deviceDoc(s, mine, now);
 
   const before = channel.devices[s.deviceID];
   if (!before || !sameContent(before, doc)) {
@@ -319,6 +311,24 @@ async function oneRound() {
   await sendWanted(theyWant, code);
   await takeOffered(code);
 }
+
+
+/** This browser's entry in the shared document. */
+function deviceDoc(s, mine, now) {
+  const tombstones = prefs.get("sync.removed", {});
+  const allValues = values.all();
+  const doc = {
+    deviceName: deviceName(), platform: "web", savedAt: Date.now(),
+    books: mine.map((b) => ({ ...record(b), updatedAt: s.stamps[b.id]?.updatedAt || now })).sort((a, b) => b.updatedAt - a.updatedAt),
+  };
+  if (Object.keys(allValues).length) doc.values = allValues;
+  const recent = Object.fromEntries(Object.entries(tombstones).filter(([, t]) => t > now - 90 * 86400e3));
+  if (Object.keys(recent).length) doc.removed = recent;
+  if (s.wants.length) doc.wants = [...s.wants].sort();
+  if (Object.keys(s.offers).length) doc.files = s.offers;
+  return doc;
+}
+export const _deviceDocForTest = () => deviceDoc(state(), library.books.filter((b) => !b.cloudOnly), Date.now());
 
 function sameContent(a, b) {
   const strip = (d) => JSON.stringify({ ...d, savedAt: 0 });

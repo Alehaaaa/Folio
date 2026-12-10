@@ -9,15 +9,17 @@ export async function readEPUB(blob) {
   if (!container) throw new Error("This isn't an EPUB (no container.xml).");
   const parser = new DOMParser();
   const c = parser.parseFromString(container, "application/xml");
-  const opfPath = c.querySelector("rootfile")?.getAttribute("full-path");
+  const opfPath = c.getElementsByTagNameNS("*", "rootfile")[0]?.getAttribute("full-path");
   const opfText = opfPath && await zip.file(opfPath)?.async("string");
   if (!opfText) throw new Error("This EPUB has no package file.");
   const opf = parser.parseFromString(opfText, "application/xml");
   const base = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
-  const meta = opf.querySelector("metadata");
-  const dc = (name) => [...(meta?.getElementsByTagNameNS("*", name) ?? [])];
-  const metaNamed = (name) => meta?.querySelector(`meta[name="${name}"]`)?.getAttribute("content")
-    || [...(meta?.querySelectorAll("meta[property]") ?? [])].find((m) => m.getAttribute("property") === name)?.textContent?.trim();
+  const tags = (root, name) => [...(root?.getElementsByTagNameNS("*", name) ?? [])];
+  const meta = tags(opf, "metadata")[0];
+  const metas = tags(meta, "meta");
+  const dc = (name) => tags(meta, name);
+  const metaNamed = (name) => metas.find((m) => m.getAttribute("name") === name)?.getAttribute("content")
+    || metas.find((m) => m.getAttribute("property") === name)?.textContent?.trim();
 
   const title = text(dc("title")[0]) || "Untitled";
   const author = dc("creator").map(text).filter(Boolean).join(", ");
@@ -37,8 +39,8 @@ export async function readEPUB(blob) {
   const genres = dc("subject").map(text).filter(Boolean);
 
   // Cover: EPUB 3 properties, EPUB 2 meta name=cover, then a guess by name.
-  const items = [...opf.querySelectorAll("manifest > item")];
-  const coverID = meta?.querySelector('meta[name="cover"]')?.getAttribute("content");
+  const items = tags(tags(opf, "manifest")[0], "item");
+  const coverID = metas.find((m) => m.getAttribute("name") === "cover")?.getAttribute("content");
   let coverItem = items.find((i) => (i.getAttribute("properties") || "").split(" ").includes("cover-image"))
     || items.find((i) => i.getAttribute("id") === coverID)
     || items.find((i) => /image/.test(i.getAttribute("media-type") || "") && /cover/i.test(i.getAttribute("href") + i.getAttribute("id")));
@@ -51,7 +53,7 @@ export async function readEPUB(blob) {
 
   // Pages: about 1,500 characters of text a page, from the spine's documents.
   let chars = 0;
-  const spineIDs = [...opf.querySelectorAll("spine > itemref")].map((r) => r.getAttribute("idref"));
+  const spineIDs = tags(tags(opf, "spine")[0], "itemref").map((r) => r.getAttribute("idref"));
   for (const id of spineIDs) {
     const it = items.find((i) => i.getAttribute("id") === id);
     const f = it && zip.file(resolve(base, decodeURIComponent(it.getAttribute("href"))));

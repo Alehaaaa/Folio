@@ -3,16 +3,21 @@ name: Folio Web checks
 on:
   push:
     branches: ["claude/**", "web", "web/**"]
-    paths: ["docs/**", "checks/web/**", ".github/workflows/web-check.yml"]
+    paths: ["docs/**", "checks/web/**", ".github/workflows/web-check.yml", "app/Core/CloudSyncCore.swift"]
   workflow_dispatch:
+    inputs:
+      sources:
+        description: "Also check the download sources and CORS proxies (slow)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  platform:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,19 +25,48 @@ jobs:
           node-version: 22
       - name: Install Playwright
         run: |
-          cd checks/web
-          npm init -y >/dev/null
-          npm install playwright@1 >/dev/null
+          cd checks/web && npm init -y >/dev/null && npm install playwright@1 >/dev/null
           npx playwright install --with-deps chromium
-      - name: Probe free CORS proxies and APIs from a browser
-        continue-on-error: true
-        run: cd checks/web && node proxy-probe.mjs && cat proxy-probe.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Smoke-test Folio Web against the real sources
-        run: cd checks/web && node app-smoke.mjs ../../docs && cat app-smoke.md >> "$GITHUB_STEP_SUMMARY"
+      - name: App, library, reader, Discover, extensions, Folio Sync
+        run: cd checks/web && node app-smoke.mjs ../../docs platform; s=$?; cat app-smoke.md >> "$GITHUB_STEP_SUMMARY"; exit $s
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: web-check
-          path: |
-            checks/web/*.json
-            checks/web/*.png
+          name: platform
+          path: checks/web/*.png
+
+  sync-interop:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          cd checks/web && npm init -y >/dev/null && npm install playwright@1 >/dev/null
+          npx playwright install chromium
+      - name: iPhone and web open each other's Folio Sync documents
+        run: checks/web/sync-interop.sh
+
+  sources:
+    if: github.event_name == 'workflow_dispatch' && inputs.sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          cd checks/web && npm init -y >/dev/null && npm install playwright@1 >/dev/null
+          npx playwright install --with-deps chromium
+      - name: Probe free CORS proxies
+        timeout-minutes: 4
+        run: cd checks/web && node proxy-probe.mjs && cat proxy-probe.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Sources find and download a book
+        timeout-minutes: 7
+        run: cd checks/web && node app-smoke.mjs ../../docs sources; cat app-smoke.md >> "$GITHUB_STEP_SUMMARY"

@@ -92,7 +92,11 @@ export async function downloadResult(result, sourceID, events = () => {}, extra 
       events({ status: "Importing…" });
       const name = (result.title + (result.authors[0] ? " - " + result.authors[0] : "")).replace(/[\\/:*?"<>|]/g, " ") + ".epub";
       const b = await importEPUB(new Blob([bytes], { type: "application/epub+zip" }), { fileName: name, quiet: true });
-      if (Object.keys(extra).length) await update(b.id, (x) => Object.assign(x, extra));
+      // An EPUB without its own title or author takes the listing's.
+      const named = { ...extra };
+      if (!b.title || b.title === "Untitled") named.title = result.title;
+      if (!b.author && result.authors.length) named.author = result.authors.join(", ");
+      if (Object.keys(named).length) await update(b.id, (x) => Object.assign(x, named));
       return b;
     } catch (err) {
       last = err;
