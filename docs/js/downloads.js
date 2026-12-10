@@ -7,6 +7,7 @@ import { extStore, ordered, isEnabled, invoke, normalizeResult, supportsLanguage
 import { getBytes } from "./net.js";
 import { matchKey, importEPUB, update } from "./library.js";
 import { isZip } from "./epub.js";
+import { code as langCode, readingLanguage, matches as langMatches, titleIn, displayName } from "./language.js";
 
 export const queue = {
   jobs: prefs.get("downloads.jobs", []),
@@ -19,6 +20,7 @@ const simpleTitle = (t) => String(t || "").split(":")[0].split(";")[0].toLowerCa
 
 /** Every enabled source's matching copies, best first. events(name, {log|status}) */
 export async function findCopies(title, author, language, events = () => {}) {
+  language = langCode(language);
   const wanted = matchKey(author, title);
   const wantedTitle = simpleTitle(title);
   const lastName = (String(author || "").split(/,|&| and /)[0].trim().split(" ").pop() || "").toLowerCase();
@@ -39,6 +41,8 @@ export async function findCopies(title, author, language, events = () => {}) {
       for (const d of raw || []) {
         const r = normalizeResult(d, name);
         if (!r || !preferred(r)) continue;
+        // A copy in another language is not this book for you (unknown ones stay).
+        if (langMatches(r.language, language) === false) continue;
         const rAuthor = r.authors.join(", ");
         const exact = matchKey(rAuthor, r.title) === wanted;
         const st = simpleTitle(r.title);
@@ -54,7 +58,8 @@ export async function findCopies(title, author, language, events = () => {}) {
     }
   }));
   const rank = { epub: 0, pdf: 1, cbz: 2, txt: 3 };
-  copies.sort((a, b) => (b.exact - a.exact) || ((rank[preferred(a.result).format] ?? 9) - (rank[preferred(b.result).format] ?? 9))
+  const verified = (c) => (langMatches(c.result.language, language) === true ? 1 : 0);
+  copies.sort((a, b) => (b.exact - a.exact) || (verified(b) - verified(a)) || ((rank[preferred(a.result).format] ?? 9) - (rank[preferred(b.result).format] ?? 9))
     || (a.sourceID === b.sourceID && a.result.downloadCount != null && b.result.downloadCount != null ? b.result.downloadCount - a.result.downloadCount : 0)
     || a.index - b.index);
   return { copies, problems, searched };
@@ -111,9 +116,9 @@ export async function downloadResult(result, sourceID, events = () => {}, extra 
 let running = false;
 
 /** Adds a book to the queue: Folio finds a copy and downloads it. */
-export function enqueue({ title, author, language, cover, hardcoverBookID }) {
-  const job = { id: crypto.randomUUID(), title, author, language: language || prefs.get("bookLanguage", "") || null, cover,
-    hardcoverBookID, state: "queued", status: "Waiting", log: [], createdAt: Date.now() };
+export function enqueue({ title, author, language, cover, hardcoverBookID, olKey }) {
+  const job = { id: crypto.randomUUID(), title, author, language: langCode(language) || readingLanguage(), cover,
+    hardcoverBookID, olKey: olKey || null, state: "queued", status: "Waiting", log: [], createdAt: Date.now() };
   queue.jobs.unshift(job);
   persist();
   run();
@@ -134,10 +139,13 @@ export function cancel(id) {
   const j = queue.jobs.find((x) => x.id === id);
   if (j && !["done", "failed"].includes(j.state)) { j.state = "cancelled"; j.status = "Cancelled"; persist(); }
 }
-export function retry(id) {
+export function retry(id, language) {
   const j = queue.jobs.find((x) => x.id === id);
-  if (j) { j.state = "queued"; j.status = "Waiting"; j.log = []; persist(); run(); }
+  if (!j) return;
+  if (language && language !== j.language) { j.language = language; j.searchTitle = null; j.picked = null; }
+  j.state = "queued"; j.status = "Waiting"; j.log = []; persist(); run();
 }
+export const languageName = displayName;
 export function dismiss(id) { queue.jobs = queue.jobs.filter((x) => x.id !== id); persist(); }
 export function clearFinished() { queue.jobs = queue.jobs.filter((x) => !["done", "failed", "cancelled"].includes(x.state)); persist(); }
 
@@ -165,13 +173,27 @@ async function runJob(job) {
       picks = [{ result: job.picked.result, sourceID: job.picked.sourceID, sourceName: extStore.installed.get(job.picked.sourceID)?.manifest.name }];
     } else {
       set("searching", "Searching your sources…");
-      const { copies, problems, searched } = await findCopies(job.title, job.author, job.language, (name, ev) => {
+      // Look for the edition in your language under the title it has there.
+      if (job.language && job.searchTitle == null) {
+        const t = await titleIn({ hcID: job.hardcoverBookID, olKey: job.olKey, title: job.title }, job.language);
+        job.searchTitle = t || "";
+        log(job, t ? `${displayName(job.language)} edition: ${t}` : `No ${displayName(job.language)} title known; searching “${job.title}” in ${displayName(job.language)}`);
+      }
+      const events = (name, ev) => {
         if (ev.log) log(job, `${name}: ${ev.log}`);
         if (ev.status) { job.status = ev.status; persist(); }
-      });
+      };
+      let { copies, problems, searched } = await findCopies(job.searchTitle || job.title, job.author, job.language, events);
+      if (!copies.length && job.searchTitle && job.searchTitle !== job.title) {
+        ({ copies, problems, searched } = await findCopies(job.title, job.author, job.language, events));
+      }
       if (cancelled()) return;
       if (!copies.length) {
-        throw new Error(problems.length && !searched.length ? problems.join(" · ") : `No source has an EPUB of this book (${searched.join(", ") || "no sources answered"}).`);
+        for (const pr of problems) log(job, pr);
+        const lang = displayName(job.language || readingLanguage());
+        throw new Error(searched.length
+          ? `No ${lang} EPUB found in ${searched.join(", ")}.${problems.length ? ` ${problems.length} other source${problems.length === 1 ? "" : "s"} didn't answer.` : ""}`
+          : `None of your sources answered (${problems.map((x) => x.split(":")[0]).join(", ")}). Details are in Activity.`);
       }
       picks = copies.filter((c) => preferred(c.result).format === "epub");
       if (!picks.length) throw new Error("Only PDF or other formats were found; the browser reader opens EPUBs.");

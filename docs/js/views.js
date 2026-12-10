@@ -7,6 +7,7 @@ import { renderNook, nookHidden, showInNook, hideFromNook } from "./nook.js";
 import { openReader, THEMES } from "./reader.js";
 import * as catalog from "./catalog.js";
 import { queue, enqueue, enqueuePicked, cancel, retry, dismiss, clearFinished, findCopies, preferred } from "./downloads.js";
+import { COMMON, code as langCode, displayName as langName, readingLanguage, browserLanguage, titleIn } from "./language.js";
 import { extStore, ordered, isEnabled, setEnabled, configFor, setConfig, move, checkForUpdates, installFromURL, removeExtension, invoke } from "./extensions.js";
 import { sync, syncNow, displayCode, normalizedCode, want, wanted, values, useWebDAV, useFolioStore, usePCloud, signOutPCloud } from "./sync.js";
 import { proxyList, DEFAULT_PROXIES } from "./net.js";
@@ -340,7 +341,7 @@ export async function bookPage(page, [kind, ref]) {
           "-", { label: "Remove Status", danger: true, run: () => set(null) }]);
       };
       actions.querySelectorAll("[data-star]").forEach((x) => x.onclick = () => { const n = Number(x.dataset.star); const r = st.rating === n ? null : n; setRating(keys, r); pushRating(b.hcID, r); draw(more); });
-      actions.querySelector("[data-get]").onclick = () => { enqueue({ title: b.title, author: b.author, cover: b.cover, hardcoverBookID: b.hcID, language: b.language }); toast("Looking for it in your sources"); draw(more); };
+      actions.querySelector("[data-get]").onclick = () => { enqueue({ title: b.title, author: b.author, cover: b.cover, hardcoverBookID: b.hcID, olKey: b.olKey }); toast("Looking for it in your sources"); draw(more); };
       actions.querySelector("[data-find]").onclick = () => findSourceSheet(b);
     }
     if (more?.others?.length) {
@@ -380,14 +381,20 @@ export function findSourceSheet(b, { free = false } = {}) {
           for (const d of raw || []) { const { normalizeResult } = await import("./extensions.js"); const r = normalizeResult(d, e.manifest.name); if (r && preferred(r)) copies.push({ sourceID: e.id, sourceName: e.manifest.name, result: r }); }
         } catch (err) { problems.push(`${e.manifest.name}: ${err.message}`); }
       }));
-    } else ({ copies, problems, searched } = await findCopies(b.title, b.author, b.language, events));
+    } else {
+      const lang = readingLanguage();
+      const t = await titleIn(b, lang);
+      if (t && t !== b.title) logEl.textContent += `${langName(lang)} edition: ${t}\n`;
+      ({ copies, problems, searched } = await findCopies(t || b.title, b.author, lang, events));
+      if (!copies.length && t && t !== b.title) ({ copies, problems, searched } = await findCopies(b.title, b.author, lang, events));
+    }
     status.textContent = copies.length ? `${copies.length} cop${copies.length === 1 ? "y" : "ies"} found in ${searched.join(", ")}` : `Nothing found${searched.length ? " in " + searched.join(", ") : ""}.${problems.length ? " " + problems.join(" · ") : ""}`;
     list.hidden = !copies.length;
     for (const c of copies) {
       const p = preferred(c.result);
       const row = h(`<div class="result">${coverHTML(c.result.cover, c.result.title, c.result.authors.join(", "))}
         <div><div class="serif">${esc(c.result.title)}</div><div class="small muted">${esc(c.result.authors.join(", "))}${c.result.year ? " · " + c.result.year : ""}</div>
-        <div style="margin-top:4px"><span class="pill">${esc(p.format)}</span><span class="pill">${esc(c.sourceName)}</span>${c.result.language ? `<span class="pill">${esc(c.result.language)}</span>` : ""}</div></div>
+        <div style="margin-top:4px"><span class="pill">${esc(p.format)}</span><span class="pill">${esc(c.sourceName)}</span>${langCode(c.result.language) ? `<span class="pill">${esc(langName(langCode(c.result.language)))}</span>` : ""}</div></div>
         <button class="btn secondary">Get</button></div>`);
       row.querySelector("button").onclick = () => {
         const extra = b.hcID ? { hardcoverBookID: b.hcID } : {};
@@ -458,12 +465,16 @@ export async function downloads(page) {
     for (const j of jobs) {
       const st = j.state === "done" ? "done" : j.state === "failed" ? "failed" : "";
       const el = h(`<div class="job">${coverHTML(j.cover, j.title, j.author)}
-        <div><div class="serif">${esc(j.title)}</div><div class="small muted">${esc(j.author || "")}</div>
+        <div><div class="serif">${esc(j.searchTitle || j.title)}</div><div class="small muted">${esc(j.author || "")}${j.language && !j.picked ? ` · <button class="link" data-lang>${esc(langName(j.language))}</button>` : ""}</div>
           <div class="st ${st}">${["searching", "downloading"].includes(j.state) ? '<span class="spinner" style="width:12px;height:12px"></span> ' : ""}${esc(j.status || j.state)}</div>
           ${j.state === "downloading" && j.progress ? `<div class="progress-line"><i style="width:${Math.round(j.progress * 100)}%"></i></div>` : ""}</div>
         <div class="acts"></div>
         ${j.log?.length ? `<details><summary>Activity</summary><pre>${esc(j.log.join("\n"))}</pre></details>` : ""}</div>`);
       const acts = el.querySelector(".acts");
+      el.querySelector("[data-lang]")?.addEventListener("click", (ev) => {
+        const choices = [...new Set([j.language, readingLanguage(), ...COMMON])];
+        menu(ev.currentTarget, choices.map((c) => ({ label: (c === j.language ? "✓ " : "") + langName(c), run: () => retry(j.id, c) })));
+      });
       const add = (label, fn, cls = "btn secondary") => { const b = h(`<button class="${cls}">${label}</button>`); b.onclick = fn; acts.append(b); };
       if (j.state === "done" && j.bookID && book(j.bookID)) add("Read", () => openReader(j.bookID), "btn");
       else if (j.state === "failed" || j.state === "cancelled") { add("Retry", () => retry(j.id)); add("✕", () => dismiss(j.id), "btn ghost"); }
@@ -494,8 +505,11 @@ export async function settings(page, [section]) {
         <label class="row"><span class="label">Daily goal (min)</span><input type="number" min="1" max="600" data-goal value="${prefs.get("goals.dailyMinutes", 20)}"></label></div>
       ${Object.keys(nookHidden()).length ? `<div class="group-title">Hidden from the nook</div><div class="group">${Object.entries(nookHidden()).map(([k, t]) => `<div class="row"><span class="label">${esc(t)}</span><button class="btn ghost" data-unhide="${esc(k)}">Show</button></div>`).join("")}</div>` : ""}
       <div class="group-title">Reading</div>
-      <div class="group"><label class="row"><span class="label">Book language</span><input type="text" data-lang placeholder="Any (e.g. en, es)" value="${esc(prefs.get("bookLanguage", ""))}"></label></div>
-      <p class="group-foot">Downloads look for this language first. The reader's own look is in the reader (Aa).</p>
+      <div class="group"><label class="row"><span class="label">Book language</span><select data-lang>
+        <option value="" ${langCode(prefs.get("bookLanguage", "")) ? "" : "selected"}>Automatic (${esc(langName(browserLanguage()))})</option>
+        ${[...new Set([langCode(prefs.get("bookLanguage", "")), ...COMMON].filter(Boolean))].map((c) => `<option value="${c}" ${langCode(prefs.get("bookLanguage", "")) === c ? "selected" : ""}>${esc(langName(c))}</option>`).join("")}
+      </select></label></div>
+      <p class="group-foot">Downloads look for the edition in this language, under the title it has there. The reader's own look is in the reader (Aa).</p>
       <div class="group-title">Hardcover</div>
       <div class="group"><label class="row"><span class="label">API token</span><input type="password" data-hc placeholder="From hardcover.app/account/api" value="${esc(prefs.get("hardcover.token", ""))}"></label>
         ${hasToken() ? `<button class="row" data-hc-refresh><span class="label">${hc.user ? "Signed in as " + esc(hc.user.username || hc.user.name) : "Account"}</span><span class="value">${hc.loading ? '<span class="spinner"></span>' : hc.lastError ? esc(hc.lastError) : `${hc.shelves.length} books · ${timeAgo(hc.lastLoad)}`}</span></button>
@@ -514,9 +528,9 @@ export async function settings(page, [section]) {
     page.querySelector("[data-shelves]").onchange = (e) => prefs.set("nook.maxShelves", Number(e.target.value));
     page.querySelector("[data-goal]").onchange = (e) => prefs.set("goals.dailyMinutes", Number(e.target.value) || 20);
     page.querySelector("[data-lang]").onchange = (e) => {
-      prefs.set("bookLanguage", e.target.value.trim());
+      prefs.set("bookLanguage", e.target.value);
       let p = {}; try { p = JSON.parse(values.get("preferences") || "{}"); } catch {}
-      p.bookLanguage = e.target.value.trim() || null;
+      p.bookLanguage = e.target.value || null;
       values.set("preferences", JSON.stringify(Object.fromEntries(Object.keys({ bookLanguage: 1, booksPerYear: 1, dailyMinutes: 1, libraryHideRead: 1, libraryReversed: 1, librarySort: 1, ...p }).sort().map((k) => [k, p[k] ?? defaultsPref[k]]))));
     };
     page.querySelector("[data-hc]").onchange = (e) => { prefs.set("hardcover.token", e.target.value.replace(/^Bearer\s+/i, "").trim()); setTimeout(draw, 50); };
