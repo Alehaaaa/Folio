@@ -29,6 +29,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: App, library, reader, Discover, extensions, Folio Sync
         run: cd checks/web && node app-smoke.mjs ../../docs platform; s=$?; cat app-smoke.md >> "$GITHUB_STEP_SUMMARY"; exit $s
+      - name: WebDAV servers a browser can reach (report only)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: checks/web/webdav-cors.sh | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
