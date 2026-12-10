@@ -16,7 +16,7 @@ async function api(route) {
   const method = u.pathname.slice(1);
   let params = Object.fromEntries(u.searchParams);
   const ct = req.headers()["content-type"] || "";
-  if (ct.startsWith("application/x-www-form-urlencoded")) params = { ...params, ...Object.fromEntries(new URLSearchParams(req.postData() || "")) };
+  // Like the real pCloud: parameters only count in the query string.
   calls.push(method);
   const json = (o) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(o) });
   if (method === "getdigest") { const d = crypto.randomBytes(8).toString("hex"); digests.add(d); return json({ result: 0, digest: d }); }

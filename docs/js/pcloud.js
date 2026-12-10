@@ -12,13 +12,16 @@ const HOSTS = ["eapi.pcloud.com", "api.pcloud.com"]; // Europe, United States
 const enc = new TextEncoder();
 const sha1 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", enc.encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-// Only simple requests (GET, or POST with a form body), so pCloud's CORS answer covers them.
+// Only simple requests (GET, or POST with a multipart file), so pCloud's CORS
+// answer covers them. Parameters go in the query string: pCloud doesn't read
+// them from a form body ("Log in required"). The password never does: only
+// its one-time salted digest, then pCloud's sign-in token.
 async function call(host, method, params = {}, body) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]));
   let r;
   try {
-    r = await fetch(`https://${host}/${method}` + (body ? "?" + q : ""), {
-      method: "POST", body: body || q, credentials: "omit", cache: "no-store",
+    r = await fetch(`https://${host}/${method}?${q}`, {
+      method: body ? "POST" : "GET", body, credentials: "omit", cache: "no-store",
     });
   } catch { throw new DAVError(0, "pCloud didn't answer. Check your connection and try again"); }
   if (!r.ok) throw new DAVError(r.status, `pCloud answered ${r.status}`);

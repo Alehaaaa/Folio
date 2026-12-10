@@ -36,4 +36,14 @@ for host in api.pcloud.com eapi.pcloud.com; do
   st=$(curl -s -m 15 -o /tmp/body -w "%{http_code}" -X POST -H "Origin: $origin" -H "Content-Type: application/x-www-form-urlencoded" --data "x=1" "https://$host/getdigest")
   echo "POST form $host/getdigest: $st $(head -c 120 /tmp/body | tr -d '\n')"
 done
+echo
+echo "pCloud sign-in parameters (a made-up account, expecting 2000 'Log in failed', not 1000 'Log in required'):"
+for host in api.pcloud.com eapi.pcloud.com; do
+  d=$(curl -s -m 15 "https://$host/getdigest" | python3 -c "import json,sys;print(json.load(sys.stdin)['digest'])")
+  g=$(curl -s -m 15 "https://$host/userinfo?getauth=1&logout=1&username=nobody%40example.com&digest=$d&passworddigest=0000" | tr -d '\n\t')
+  d=$(curl -s -m 15 "https://$host/getdigest" | python3 -c "import json,sys;print(json.load(sys.stdin)['digest'])")
+  f=$(curl -s -m 15 -X POST --data "getauth=1&logout=1&username=nobody%40example.com&digest=$d&passworddigest=0000" "https://$host/userinfo" | tr -d '\n\t')
+  echo "$host GET: $g"
+  echo "$host POST form: $f"
+done
 exit 0
