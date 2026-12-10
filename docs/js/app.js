@@ -10,6 +10,7 @@ import { startSync, sync, values } from "./sync.js";
 import { run as runDownloads } from "./downloads.js";
 import * as views from "./views.js";
 import "./states.js";
+import { startHardcover } from "./hardcover.js";
 
 const TABS = [
   { id: "home", label: "Home", icon: icon.home },
@@ -107,6 +108,7 @@ async function start() {
   route();
   loadExtensions().then(() => runDownloads());
   startSync();
+  startHardcover();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 

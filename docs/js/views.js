@@ -11,6 +11,7 @@ import { extStore, ordered, isEnabled, setEnabled, configFor, setConfig, move, c
 import { sync, syncNow, displayCode, normalizedCode, want, wanted, values } from "./sync.js";
 import { proxyList, DEFAULT_PROXIES } from "./net.js";
 import { go, importFiles } from "./app.js";
+import { hc, hasToken, loadShelves, pushStatus, pushRating, trending as hcTrending, signOut } from "./hardcover.js";
 import { stateKeys, stateFor, setStatus as setBookState, setRating, STATUS, STATUS_LABEL, secondsRead, dayKey, collectionNames, addCollection, removeCollection } from "./states.js";
 
 // Re-render the current page when what it shows changes; stops when the page goes.
@@ -142,9 +143,12 @@ export async function libraryView(page) {
   let filter = prefs.get("library.filter", "all");
   let q = "";
   const sorts = { added: "Recently Added", opened: "Recently Read", title: "Title", author: "Author" };
+  let mode = prefs.get("library.mode", "books");
   page.innerHTML = header("Library", `<button class="icon-btn" data-sort aria-label="Sort">${icon.sort}</button><button class="icon-btn" data-add aria-label="Add books">${icon.plus}</button>`)
     + `<label class="search">${icon.discover}<input type="search" placeholder="Title or author" aria-label="Search your library"></label>
-       <div class="segmented" role="tablist"></div><div class="lib-grid"></div>`;
+       <div class="segmented modes"><button data-m="books">My Books</button><button data-m="shelves">My Shelves</button></div>
+       <div class="chips filters" role="tablist"></div><div class="lib-grid"></div>`;
+  page.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => { mode = b.dataset.m; prefs.set("library.mode", mode); filter = "all"; draw(); if (mode === "shelves") loadShelves(); });
   page.querySelector("[data-add]").onclick = () => filePicker(importFiles);
   page.querySelector("[data-sort]").onclick = (e) => menu(e.currentTarget, Object.entries(sorts).map(([k, label]) => ({
     label: (prefs.get("library.sort", "added") === k ? "✓ " : "   ") + label, run: () => { prefs.set("library.sort", k); draw(); },
@@ -154,8 +158,10 @@ export async function libraryView(page) {
     const filters = { all: "All", wantToRead: "Want to Read", reading: "Reading", finished: "Finished" };
     for (const c of collectionNames()) filters["c:" + c] = c;
     if (sync.remote.size) filters.cloud = "On Other Devices";
-    const seg = page.querySelector(".segmented");
-    seg.innerHTML = Object.entries(filters).map(([k, l]) => `<button class="${filter === k ? "active" : ""}" data-f="${esc(k)}">${esc(l)}</button>`).join("");
+    page.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("active", b.dataset.m === mode));
+    if (mode === "shelves") return drawShelves();
+    const seg = page.querySelector(".filters");
+    seg.innerHTML = Object.entries(filters).map(([k, l]) => `<button class="chip ${filter === k ? "active" : ""}" data-f="${esc(k)}">${esc(l)}</button>`).join("");
     seg.querySelectorAll("button").forEach((b) => b.onclick = () => { filter = b.dataset.f; prefs.set("library.filter", filter); draw(); });
     let list = library.books.filter((b) => !b.cloudOnly);
     if (filter === "cloud") list = [...sync.remote.entries()].map(([name, r]) => ({ id: "remote:" + name, title: r.title, author: r.author, cloudOnly: true, remoteName: name, status: r.status, progress: r.progress, meta: r.meta }));
@@ -185,8 +191,29 @@ export async function libraryView(page) {
     grid.innerHTML = "";
     grid.append(list.length ? g : h(`<p class="empty">No books here.</p>`));
   };
+  const drawShelves = async () => {
+    const seg = page.querySelector(".filters");
+    const grid = page.querySelector(".lib-grid");
+    if (!hasToken()) {
+      seg.innerHTML = "";
+      grid.innerHTML = `<div class="empty">${icon.bookmark}<h3>Your Hardcover shelves</h3><p>Add your Hardcover API token in Settings to see Want to Read, Currently Reading and Read here, as in the app.</p><button class="btn" onclick="location.hash='#/settings'">Open Settings</button></div>`;
+      return;
+    }
+    const counts = {};
+    for (const r of hc.shelves) counts[r.status] = (counts[r.status] || 0) + 1;
+    const shelf = filter === "all" ? 1 : Number(filter) || 1;
+    seg.innerHTML = Object.entries(STATUS_LABEL).map(([k, l]) => `<button class="chip ${shelf === Number(k) ? "active" : ""}" data-f="${k}">${esc(l)} <span class="muted">${counts[k] || 0}</span></button>`).join("");
+    seg.querySelectorAll("button").forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
+    let list = hc.shelves.filter((r) => r.status === shelf).sort((a, b) => b.updatedAt - a.updatedAt).map((r) => r.book);
+    if (q) list = list.filter((b) => (b.title + " " + b.author).toLowerCase().includes(q));
+    if (!list.length) { grid.innerHTML = hc.loading ? `<p class="muted"><span class="spinner"></span> Loading your shelves…</p>` : hc.lastError ? `<p class="empty">${esc(hc.lastError)}</p>` : `<p class="empty">Nothing on this shelf.</p>`; return; }
+    const g = h(`<div class="grid"></div>`);
+    for (const b of list) g.append(await tile(b));
+    grid.innerHTML = ""; grid.append(g);
+  };
   await draw();
-  live(page, ["library", "sync"], draw);
+  if (mode === "shelves") loadShelves();
+  live(page, ["library", "sync", "hardcover"], draw);
 }
 
 async function fetchRemote(name, b) {
@@ -231,7 +258,10 @@ export async function discover(page, [query = ""]) {
       return;
     }
     out.innerHTML = `<p class="muted" style="margin-top:24px"><span class="spinner"></span></p>`;
-    discoverCache ||= catalog.discoverRows();
+    discoverCache ||= Promise.all([
+      hasToken() ? hcTrending().then((books) => [{ title: "Trending on Hardcover", books }]).catch(() => []) : Promise.resolve([]),
+      catalog.discoverRows(),
+    ]).then(([a, b]) => [...a, ...b]);
     const rows = await discoverCache;
     if (input.value.trim()) return;
     out.innerHTML = "";
@@ -304,11 +334,12 @@ export async function bookPage(page, [kind, ref]) {
         <button class="btn secondary" data-find>Find Source</button>
         <span class="stars" aria-label="Your rating">${[1, 2, 3, 4, 5].map((n) => `<button class="star ${st.rating >= n ? "on" : st.rating >= n - 0.5 ? "half" : ""}" data-star="${n}" aria-label="${n} stars">★</button>`).join("")}</span>`;
       actions.querySelector("[data-state]").onclick = (e) => {
-        if (!st.status) { setBookState(keys, STATUS.wantToRead); draw(more); toast("Added to Want to Read"); return; }
-        menu(e.currentTarget, [...Object.entries(STATUS_LABEL).map(([k, l]) => ({ label: (st.status === Number(k) ? "✓ " : "   ") + l, run: () => { setBookState(keys, Number(k)); draw(more); } })),
-          "-", { label: "Remove Status", danger: true, run: () => { setBookState(keys, null); draw(more); } }]);
+        const set = (v) => { setBookState(keys, v); pushStatus(b.hcID, v); draw(more); };
+        if (!st.status) { set(STATUS.wantToRead); toast(hasToken() && b.hcID ? "Added to Want to Read on Hardcover" : "Added to Want to Read"); return; }
+        menu(e.currentTarget, [...Object.entries(STATUS_LABEL).map(([k, l]) => ({ label: (st.status === Number(k) ? "✓ " : "   ") + l, run: () => set(Number(k)) })),
+          "-", { label: "Remove Status", danger: true, run: () => set(null) }]);
       };
-      actions.querySelectorAll("[data-star]").forEach((x) => x.onclick = () => { const n = Number(x.dataset.star); setRating(keys, st.rating === n ? null : n); draw(more); });
+      actions.querySelectorAll("[data-star]").forEach((x) => x.onclick = () => { const n = Number(x.dataset.star); const r = st.rating === n ? null : n; setRating(keys, r); pushRating(b.hcID, r); draw(more); });
       actions.querySelector("[data-get]").onclick = () => { enqueue({ title: b.title, author: b.author, cover: b.cover, hardcoverBookID: b.hcID, language: b.language }); toast("Looking for it in your sources"); draw(more); };
       actions.querySelector("[data-find]").onclick = () => findSourceSheet(b);
     }
@@ -421,7 +452,7 @@ export async function downloads(page) {
     const finished = jobs.some((j) => ["done", "failed", "cancelled"].includes(j.state));
     page.innerHTML = header("Downloads", finished ? `<button class="btn ghost" data-clear>Clear</button>` : "")
       + (jobs.length ? `<div class="group jobs"></div>` : `<div class="empty">${icon.downloads}<h3>Nothing downloading</h3><p>Pick a book in Discover and choose Get Book; Folio looks for it in your sources.</p><button class="btn" onclick="location.hash='#/discover'">${icon.discover} Discover</button></div>`)
-      + `<div class="group-title">Sources</div><div class="group src"></div><p class="group-foot">Order and settings are in <a href="#/settings/extensions">Settings › Extensions</a>.</p>`;
+      ;
     page.querySelector("[data-clear]")?.addEventListener("click", clearFinished);
     const list = page.querySelector(".jobs");
     for (const j of jobs) {
@@ -440,11 +471,6 @@ export async function downloads(page) {
       else add("✕", () => dismiss(j.id), "btn ghost");
       list.append(el);
     }
-    const src = page.querySelector(".src");
-    const sources = ordered("source");
-    src.innerHTML = sources.length ? sources.map((e) => `<div class="row"><span class="label">${esc(e.manifest.name)}<div class="small muted">${esc(e.manifest.description)}</div></span>${toggleHTML(isEnabled(e.id), `data-on="${e.id}"`)}</div>`).join("")
-      : `<div class="row muted"><span class="spinner"></span> Getting the sources…</div>`;
-    src.querySelectorAll("[data-on]").forEach((x) => x.onchange = () => setEnabled(x.dataset.on, x.checked));
   };
   draw();
   live(page, ["downloads", "extensions", "library"], draw);
@@ -471,8 +497,10 @@ export async function settings(page, [section]) {
       <div class="group"><label class="row"><span class="label">Book language</span><input type="text" data-lang placeholder="Any (e.g. en, es)" value="${esc(prefs.get("bookLanguage", ""))}"></label></div>
       <p class="group-foot">Downloads look for this language first. The reader's own look is in the reader (Aa).</p>
       <div class="group-title">Hardcover</div>
-      <div class="group"><label class="row"><span class="label">API token</span><input type="password" data-hc placeholder="From hardcover.app/account/api" value="${esc(prefs.get("hardcover.token", ""))}"></label></div>
-      <p class="group-foot">With a token, search and book pages use Hardcover, like the app. It stays in this browser.</p>
+      <div class="group"><label class="row"><span class="label">API token</span><input type="password" data-hc placeholder="From hardcover.app/account/api" value="${esc(prefs.get("hardcover.token", ""))}"></label>
+        ${hasToken() ? `<button class="row" data-hc-refresh><span class="label">${hc.user ? "Signed in as " + esc(hc.user.username || hc.user.name) : "Account"}</span><span class="value">${hc.loading ? '<span class="spinner"></span>' : hc.lastError ? esc(hc.lastError) : `${hc.shelves.length} books · ${timeAgo(hc.lastLoad)}`}</span></button>
+        <button class="row" data-hc-out><span class="label" style="color:var(--danger)">Sign Out of Hardcover</span></button>` : ""}</div>
+      <p class="group-foot">Your shelves and ratings load into Library › My Shelves, and statuses you set here go back to Hardcover. The token stays in this browser.</p>
       <div class="group-title">Network</div>
       <div class="group"><label class="row stack"><span class="label">CORS proxies, one per line</span><textarea data-proxies rows="4">${esc(proxyList().join("\n"))}</textarea></label>
         <button class="row" data-reset-proxies><span class="label" style="color:var(--olive)">Use the default proxies</span></button></div>
@@ -491,7 +519,9 @@ export async function settings(page, [section]) {
       p.bookLanguage = e.target.value.trim() || null;
       values.set("preferences", JSON.stringify(Object.fromEntries(Object.keys({ bookLanguage: 1, booksPerYear: 1, dailyMinutes: 1, libraryHideRead: 1, libraryReversed: 1, librarySort: 1, ...p }).sort().map((k) => [k, p[k] ?? defaultsPref[k]]))));
     };
-    page.querySelector("[data-hc]").onchange = (e) => prefs.set("hardcover.token", e.target.value.trim());
+    page.querySelector("[data-hc]").onchange = (e) => { prefs.set("hardcover.token", e.target.value.replace(/^Bearer\s+/i, "").trim()); setTimeout(draw, 50); };
+    page.querySelector("[data-hc-refresh]")?.addEventListener("click", () => loadShelves({ force: true }));
+    page.querySelector("[data-hc-out]")?.addEventListener("click", () => { prefs.set("hardcover.token", ""); signOut(); draw(); });
     page.querySelector("[data-proxies]").onchange = (e) => prefs.set("net.proxies", e.target.value.split("\n").map((x) => x.trim()).filter(Boolean));
     page.querySelector("[data-reset-proxies]").onclick = () => { prefs.set("net.proxies", DEFAULT_PROXIES); draw(); toast("Default proxies restored"); };
     page.querySelectorAll("[data-unhide]").forEach((b) => b.onclick = () => { showInNook(b.dataset.unhide); draw(); });
@@ -508,6 +538,7 @@ export async function settings(page, [section]) {
     navigator.storage?.estimate?.().then((e) => { const u = page.querySelector("[data-usage]"); if (u) u.textContent = `${library.books.filter((b) => !b.cloudOnly).length} · ${bytes(e.usage)}`; });
   };
   draw();
+  live(page, ["hardcover"], () => { if (!page.contains(document.activeElement)) draw(); });
 }
 const defaultsPref = { bookLanguage: null, booksPerYear: 12, dailyMinutes: 20, libraryHideRead: false, libraryReversed: false, librarySort: "added" };
 const VERSION = "1.0";

@@ -417,3 +417,10 @@ button.row:hover { background: color-mix(in srgb, var(--sage) 50%, transparent);
 main#view { overflow-x: clip; }
 .row > svg:not(.chev) { width: 22px; height: 22px; stroke: var(--olive); flex: none; }
 a.row { color: var(--ink); }
+/* The picture sits over the cloth placeholder, which shows only while it loads or when there is none. */
+.cover img { position: absolute; inset: 0; z-index: 1; }
+.cover .badge { z-index: 2; }
+.page-title .actions { font: 16px var(--sans); letter-spacing: 0; align-self: center; }
+.filters { margin-top: 4px; }
+.chip .muted { opacity: .7; margin-left: 2px; }
+.chip.active .muted { color: inherit; }

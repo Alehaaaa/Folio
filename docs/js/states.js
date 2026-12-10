@@ -163,4 +163,7 @@ mergers.collections = (mine, theirs) => {
   return JSON.stringify({ added, order, removed });
 };
 
-on("status-changed", (b) => libraryStatusChanged(b));
+on("status-changed", (b) => {
+  libraryStatusChanged(b);
+  if (b.hardcoverBookID) import("./hardcover.js").then((h) => h.pushStatus(b.hardcoverBookID, fromLocal[b.status] ?? null));
+});
