@@ -34,9 +34,13 @@ export async function findCopies(title, author, language, events = () => {}) {
     const name = e.manifest.name;
     events(name, { status: "Searching " + name + "…" });
     try {
-      const raw = await invoke(e.id, "search", [query, 0, language || "", title, author], {
-        log: (m) => events(name, { log: m }), status: (m) => events(name, { status: m }),
-      });
+      // A source that hangs doesn't hold up the others for more than a minute.
+      const raw = await Promise.race([
+        invoke(e.id, "search", [query, 0, language || "", title, author], {
+          log: (m) => events(name, { log: m }), status: (m) => events(name, { status: m }),
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("took too long; skipped")), 60_000)),
+      ]);
       searched.push(name);
       let kept = 0;
       for (const d of raw || []) {
@@ -199,8 +203,16 @@ async function runJob(job) {
       picks = copies.filter((c) => preferred(c.result).format === "epub");
       if (!picks.length) throw new Error("Only PDF or other formats were found; the browser reader opens EPUBs.");
     }
-    for (const c of picks.slice(0, 6)) {
+    // A couple of copies per source, sources taking turns, so one site that
+    // can't hand over files here (a countdown page) doesn't use up every try.
+    const bySource = new Map();
+    for (const c of picks) { if (!bySource.has(c.sourceID)) bySource.set(c.sourceID, []); bySource.get(c.sourceID).push(c); }
+    const order = [];
+    for (let round = 0; round < 2; round++) for (const list of bySource.values()) if (list[round]) order.push(list[round]);
+    const failedSources = new Set();
+    for (const c of order.slice(0, 8)) {
       if (cancelled()) return;
+      if (failedSources.has(c.sourceID)) continue;
       set("downloading", `Downloading from ${c.sourceName}…`);
       log(job, `Trying ${c.sourceName}: ${c.result.title}`);
       try {
@@ -220,6 +232,8 @@ async function runJob(job) {
       } catch (e) {
         log(job, `${c.sourceName}: ${e.message || e}`);
         job.lastError = String(e.message || e);
+        // The site itself stood in the way (countdown, check page): its other copies would too.
+        if (/countdown|verification|web page instead|browser check|captcha/i.test(job.lastError)) failedSources.add(c.sourceID);
       }
     }
     throw new Error(job.lastError || "Every copy failed.");
