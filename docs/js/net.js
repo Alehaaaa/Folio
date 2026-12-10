@@ -42,7 +42,7 @@ class NetError extends Error {}
 export async function request(url, opts = {}) {
   const host = hostOf(url);
   const timeout = (opts.timeout || 30) * 1000;
-  const init = { method: opts.method || "GET", headers: opts.headers, body: opts.body, redirect: "follow" };
+  const init = { method: opts.method || "GET", headers: opts.headers, body: opts.body, redirect: "follow", ...(opts.noReferrer ? { referrerPolicy: "no-referrer" } : {}) };
   const attempt = async (address, extraInit = {}) => {
     const r = await fetch(address, { ...init, ...extraInit, signal: AbortSignal.timeout(timeout) });
     return r;

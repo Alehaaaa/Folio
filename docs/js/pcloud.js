@@ -18,7 +18,8 @@ async function call(host, method, params = {}, body) {
   let r;
   try {
     r = await fetch(`https://${host}/${method}?${q}`, {
-      method: body ? "POST" : "GET", body, credentials: "omit", cache: "no-store",
+      // No Referer: pCloud refuses file links asked for from another site ("Invalid link referer").
+      method: body ? "POST" : "GET", body, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
     });
   } catch { throw new DAVError(0, "pCloud didn't answer. Check your connection and try again"); }
   if (!r.ok) throw new DAVError(r.status, `pCloud answered ${r.status}`);
@@ -122,7 +123,7 @@ export class PCloud {
     const url = `https://${j.hosts[0]}${j.path}`;
     // The link is a short-lived anonymous one: if pCloud's file server ever
     // refuses a page, the shared proxy may fetch it (it carries no sign-in).
-    const r = await request(url, { timeout: 600 });
+    const r = await request(url, { timeout: 600, noReferrer: true });
     if (!r.ok) throw new DAVError(r.status);
     return r.blob();
   }

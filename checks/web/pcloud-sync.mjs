@@ -73,6 +73,7 @@ async function api(route) {
     const contents = [...fsys].filter(([p]) => p !== params.path && parent(p) === params.path).map(([p, v]) => ({ name: p.split("/").pop(), isfolder: v === true, size: v === true ? 0 : v.length, modified: new Date().toUTCString() }));
     return json({ result: 0, metadata: { contents } });
   }
+  if (method === "getfilelink" && req.headers()["referer"]) return json({ result: 7010, error: "Invalid link referer." }); // as the real pCloud
   if (method === "getfilelink") { if (!Buffer.isBuffer(fsys.get(params.path))) return json({ result: 2009, error: "File not found." }); return json({ result: 0, hosts: ["c1.pcloud.com"], path: "/dl" + params.path }); }
   if (method === "deletefile") { fsys.delete(params.path); return json({ result: 0 }); }
   return json({ result: 2000, error: "unknown " + method });
