@@ -10,6 +10,7 @@
 !/checks/
 !/.github/
 !/server/
+!/docs/
 
 # All generated builds, packaged applications, screenshots and diagnostics.
 **/.DS_Store

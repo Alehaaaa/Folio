@@ -1,0 +1,33 @@
+name: Folio Web checks
+
+on:
+  push:
+    branches: ["claude/**", "web", "web/**"]
+    paths: ["docs/**", "checks/web/**", ".github/workflows/web-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          cd checks/web
+          npm init -y >/dev/null
+          npm install playwright@1 >/dev/null
+          npx playwright install --with-deps chromium
+      - name: Probe free CORS proxies and APIs from a browser
+        run: cd checks/web && node proxy-probe.mjs && cat proxy-probe.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-check
+          path: checks/web/*.json
