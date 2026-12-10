@@ -96,10 +96,66 @@ export async function openReader(id) {
   let located = false;
   const openedAt = Date.now();
 
+  // Black-and-white artwork on a white field (ornaments, part titles, maps)
+  // takes the page's own colors, as in the app: white becomes the page,
+  // black becomes the text color. Photos and colour images stay as they are.
+  let ink = "#000000";
+  const recolorAll = (doc) => { for (const img of doc.querySelectorAll("img")) recolor(img); };
+  function recolor(img) {
+    if (img.dataset.folioMono === "no") return;
+    const run = () => {
+      try {
+        const w = img.naturalWidth, hgt = img.naturalHeight;
+        if (!w || !hgt || w * hgt < 400) return;
+        if (!img.dataset.folioSrc) {
+          // Is it monochrome on white? Checked once, on a small copy.
+          const scale = Math.min(1, 96 / Math.max(w, hgt));
+          const probe = document.createElement("canvas");
+          probe.width = Math.max(1, Math.round(w * scale)); probe.height = Math.max(1, Math.round(hgt * scale));
+          const pc = probe.getContext("2d", { willReadFrequently: true });
+          pc.drawImage(img, 0, 0, probe.width, probe.height);
+          const d = pc.getImageData(0, 0, probe.width, probe.height).data;
+          let color = 0, white = 0, clear = 0, ink = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 248) { clear++; continue; }
+            if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 24) color++;
+            const l = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+            if (l >= 235) white++; else if (l <= 160) ink++;
+          }
+          const n = d.length / 4;
+          const corner = (x, y) => { const j = (y * probe.width + x) * 4; return d[j + 3] >= 248 && Math.min(d[j], d[j + 1], d[j + 2]) >= 225; };
+          const corners = [corner(0, 0), corner(probe.width - 1, 0), corner(0, probe.height - 1), corner(probe.width - 1, probe.height - 1)].filter(Boolean).length;
+          if (!(color <= n * 0.01 && clear <= n * 0.02 && white >= n * 0.3 && corners >= 3 && white + ink < n * 1.01)) { img.dataset.folioMono = "no"; return; }
+          img.dataset.folioSrc = img.src;
+        }
+        const src = new Image();
+        src.onload = () => {
+          const c = document.createElement("canvas"); c.width = w; c.height = hgt;
+          const x = c.getContext("2d", { willReadFrequently: true });
+          x.drawImage(src, 0, 0);
+          const px = x.getImageData(0, 0, w, hgt), d = px.data;
+          const [r, g, b] = [1, 3, 5].map((k) => parseInt(ink.slice(k, k + 2), 16));
+          for (let i = 0; i < d.length; i += 4) {
+            const l = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+            // White is see-through; darker is more ink. 245 and up count as paper.
+            d[i + 3] = Math.round(Math.max(0, Math.min(1, (245 - l) / 225)) * 255 * (d[i + 3] / 255));
+            d[i] = r; d[i + 1] = g; d[i + 2] = b;
+          }
+          x.putImageData(px, 0, 0);
+          c.toBlob((blob) => { if (blob) { const old = img.dataset.folioTinted; img.src = URL.createObjectURL(blob); img.dataset.folioTinted = img.src; if (old) URL.revokeObjectURL(old); } });
+        };
+        src.src = img.dataset.folioSrc;
+      } catch { img.dataset.folioMono = "no"; }
+    };
+    if (img.complete && img.naturalWidth) run(); else img.addEventListener("load", run, { once: true });
+  }
+
   const apply = () => {
     const { appearance, prefs: p } = look();
     const dark = isDark(appearance);
     const [bg, fg, accent] = THEMES[p.theme]?.[dark ? "dark" : "light"] || THEMES.original.light;
+    const inkNow = /^#[0-9a-f]{6}$/i.test(fg) ? fg : "#000000";
+    if (inkNow !== ink) { ink = inkNow; for (const c of rendition?.getContents?.() || []) recolorAll(c.document); }
     el.style.setProperty("--r-bg", bg); el.style.setProperty("--r-fg", fg); el.style.setProperty("--r-accent", accent);
     el.style.setProperty("--r-panel", dark ? "#2A2A2C" : "#FFFFFF");
     const family = FONTS[p.font]?.[1];
@@ -135,6 +191,7 @@ export async function openReader(id) {
     width: "100%", height: "100%", flow, spread: wide ? "auto" : "none", allowScriptedContent: false,
   });
   apply();
+  rendition.hooks.content.register((contents) => recolorAll(contents.document));
 
   // Back to where you were: the saved spot here, else the chapter and its fraction from Folio Sync.
   await epub.ready;
