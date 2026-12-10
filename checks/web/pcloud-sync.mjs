@@ -49,6 +49,8 @@ async function api(route) {
     if (method === "login") {
       if (params.password !== "secret") return json({ result: 2000, error: "Log in failed." });
       if (u.host !== "eapi.pcloud.com") return json({ result: 2321, error: "This user is on another location." });
+      if (!params.os) return json({ result: 1149, error: "Please provide 'os'." }); // as the real pCloud
+      if (!params.someday) return json({ result: 1150, error: "Please provide 'someday'." }); // a field nobody knows yet
       if (params.username.startsWith("coded")) { const t = "tfa" + crypto.randomBytes(4).toString("hex"); tfa.add(t); return json({ result: 2297, error: "Two-factor authentication required.", token: t }); }
       const t = crypto.randomBytes(8).toString("hex"); tokens.add(t); return json({ result: 0, auth: t, email: params.username });
     }

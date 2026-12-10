@@ -62,9 +62,24 @@ function deviceID() {
 export async function signIn(email, password, code = "") {
   let last = null;
   code = String(code || "").replace(/\s+/g, "");
-  const device = { device: "Folio Web", deviceid: deviceID() };
+  // pCloud checks these only once the password is right, so all of them go up front:
+  // os as pCloud's own SDKs number it (Windows 5, Mac 6, Linux 7).
+  const ua = navigator.userAgent;
+  const os = /Windows/.test(ua) ? "5" : /Mac OS X|iPhone|iPad/.test(ua) ? "6" : "7";
+  const device = { device: "Folio Web", deviceid: deviceID(), os, osversion: "1", appversion: "1.0" };
+  // Any other field pCloud asks for by name is added and the request sent again.
+  const login = async (host, method, fields) => {
+    let j;
+    for (let i = 0; i < 6; i++) {
+      j = await send(host, method, fields);
+      const missing = /provide '([^']+)'/.exec(j.error || "")?.[1];
+      if (!missing || missing === "code" || missing in fields) break;
+      fields = { ...fields, [missing]: "1" };
+    }
+    return j;
+  };
   for (const host of HOSTS) {
-    let j = await send(host, "login", { getauth: 1, logout: 1, username: email, password, ...device });
+    let j = await login(host, "login", { getauth: 1, logout: 1, username: email, password, ...device });
     if (j.result === 2297 || /\bcode\b/i.test(j.error || "")) {
       if (!j.token) {
         // Some accounts still only answer on userinfo.
@@ -74,7 +89,7 @@ export async function signIn(email, password, code = "") {
       if (j.result !== 0) {
         if (!code) throw new NeedsCode("Type the 6-digit code from your two-factor app (or the one pCloud texted or emailed you)");
         if (!j.token) throw new PCloudError({ ...j, error: `${j.error} (pCloud didn't start a two-factor sign-in)` });
-        j = await send(host, "tfa_login", { token: j.token, code, trustdevice: 1, getauth: 1, logout: 1, ...device });
+        j = await login(host, "tfa_login", { token: j.token, code, trustdevice: 1, getauth: 1, logout: 1, ...device });
         if (j.result === 2012) throw new NeedsCode("pCloud didn't accept that code. Type the current one");
         if (j.result === 2064) throw new NeedsCode("That sign-in expired. Type a fresh code and press Sign In again");
       }
