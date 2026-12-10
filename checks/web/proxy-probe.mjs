@@ -19,6 +19,15 @@ const proxies = {
   "corsfix": "https://proxy.corsfix.com/?{raw}",
   "yacdn": "https://yacdn.org/proxy/{raw}",
   "gobetween": "https://gobetween.oklabs.org/{raw}",
+  "cors.dev": "https://proxy.cors.dev/{raw}",
+  "cors.x2u.in": "https://cors.x2u.in/{raw}",
+  "cors.hyoo.ru": "https://cors.hyoo.ru/{raw}",
+  "htmldriven": "https://cors-proxy.htmldriven.com/?url={u}",
+  "afeld": "https://jsonp.afeld.me/?url={u}",
+  "herokuapp": "https://cors-anywhere.herokuapp.com/{raw}",
+  "allorigins-get": "https://api.allorigins.win/get?url={u}",
+  "whateverorigin-www": "https://www.whateverorigin.org/get?url={u}",
+  "corsproxy.io-old": "https://corsproxy.io/?{u}",
 };
 const targets = {
   html: "https://example.com/",
@@ -40,6 +49,18 @@ const direct = {
   gutenbergEpub: { url: "https://www.gutenberg.org/ebooks/84.epub3.images" },
   itunes: { url: "https://itunes.apple.com/search?term=dune&entity=ebook&limit=1" },
 };
+
+// Without a browser: what each proxy answers, and whether it allows our origin.
+const nodeSide = {};
+for (const [name, tpl] of Object.entries(proxies)) {
+  const url = tpl.replace("{u}", encodeURIComponent(targets.html)).replace("{raw}", targets.html);
+  try {
+    const r = await fetch(url, { headers: { Origin: ORIGIN }, signal: AbortSignal.timeout(15000) });
+    const body = (await r.text()).slice(0, 100).replace(/\s+/g, " ");
+    nodeSide[name] = `${r.status} acao=${r.headers.get("access-control-allow-origin")} ${body}`;
+  } catch (e) { nodeSide[name] = "ERR " + (e.cause?.code || e.message); }
+}
+console.log("NODE SIDE"); for (const [k, v] of Object.entries(nodeSide)) console.log(k.padEnd(22), v);
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -65,7 +86,7 @@ const results = await page.evaluate(async ({ proxies, targets, direct }) => {
   await Promise.all(Object.entries(direct).map(async ([k, v]) => {
     out.direct[k] = await probe(v.url, { method: v.method || "GET", body: v.body, headers: v.headers });
   }));
-  await Promise.all(Object.entries(proxies).map(async ([name, tpl]) => {
+  for (const [name, tpl] of Object.entries(proxies)) {
     const row = {};
     for (const [k, t] of Object.entries(targets)) {
       row[k] = await probe(tpl.replace("{u}", encodeURIComponent(t)).replace("{raw}", t));
@@ -74,7 +95,7 @@ const results = await page.evaluate(async ({ proxies, targets, direct }) => {
     row.post = await probe(tpl.replace("{u}", encodeURIComponent("https://httpbin.org/anything")).replace("{raw}", "https://httpbin.org/anything"),
       { method: "POST", body: "hello-body", headers: { "Content-Type": "text/plain", "X-Probe": "yes", Authorization: "Bearer probe" } });
     out.proxies[name] = row;
-  }));
+  }
   return out;
 }, { proxies, targets, direct });
 
