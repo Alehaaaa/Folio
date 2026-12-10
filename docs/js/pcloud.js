@@ -49,29 +49,43 @@ const send = async (host, method, fields) => {
   return j;
 };
 
-/** code: the one-time code pCloud asks for (by email for a new device, or the
- * two-factor app), when it asked for one. */
+// The device pCloud trusts after a two-factor sign-in: one per browser.
+function deviceID() {
+  let id = localStorage.getItem("folio.pcloud.deviceid");
+  if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("folio.pcloud.deviceid", id); }
+  return id;
+}
+
+/** Signs in as pCloud's own clients do: "login", and with two-factor on, pCloud
+ * answers 2297 with a token that "tfa_login" exchanges, with the code, for the
+ * sign-in. ("userinfo" only says "Please provide 'code'" and never takes it.) */
 export async function signIn(email, password, code = "") {
   let last = null;
   code = String(code || "").replace(/\s+/g, "");
+  const device = { device: "Folio Web", deviceid: deviceID() };
   for (const host of HOSTS) {
-    const fields = { getauth: 1, logout: 1, username: email, password, device: "Folio Web", code: code || null, trustdevice: code ? 1 : null };
-    let j = await send(host, "userinfo", fields);
-    // Two-factor: the password was right; the code finishes the sign-in.
-    if (j.result === 2297) {
-      if (!code) throw new NeedsCode("Type the code from your two-factor app (or the one pCloud sent you)");
-      j = await send(host, "tfa_login", { token: j.token, code, trustdevice: 1, getauth: 1, device: "Folio Web" });
+    let j = await send(host, "login", { getauth: 1, logout: 1, username: email, password, ...device });
+    if (j.result === 2297 || /\bcode\b/i.test(j.error || "")) {
+      if (!j.token) {
+        // Some accounts still only answer on userinfo.
+        const u = await send(host, "userinfo", { getauth: 1, logout: 1, username: email, password, ...device });
+        if (u.token || u.result === 0) j = u;
+      }
+      if (j.result !== 0) {
+        if (!code) throw new NeedsCode("Type the 6-digit code from your two-factor app (or the one pCloud texted or emailed you)");
+        if (!j.token) throw new PCloudError({ ...j, error: `${j.error} (pCloud didn't start a two-factor sign-in)` });
+        j = await send(host, "tfa_login", { token: j.token, code, trustdevice: 1, getauth: 1, logout: 1, ...device });
+        if (j.result === 2012) throw new NeedsCode("pCloud didn't accept that code. Type the current one");
+        if (j.result === 2064) throw new NeedsCode("That sign-in expired. Type a fresh code and press Sign In again");
+      }
     }
     if (j.result === 0 && j.auth) return { auth: j.auth, host, email: j.email || email };
     last = j;
-    // pCloud asks for a code it emails when it doesn't know the device yet.
-    if (/\bcode\b/i.test(j.error || "") && !code) throw new NeedsCode("pCloud sent a sign-in code to your email. Type it here");
     // 2000 on one location can mean the account lives on the other one.
     if (j.result !== 2000 && j.result !== 2321) break;
   }
   if (last?.result === 2000) throw new DAVError(401, "pCloud refused that email or password");
   if (last?.result === 4000) throw new DAVError(429, "pCloud saw too many sign-in attempts. Wait a few minutes and try again");
-  if (code && /code/i.test(last?.error || "")) throw new NeedsCode(`pCloud didn't accept that code (${last.error})`);
   throw new PCloudError({ ...(last || { result: -1 }), error: `${last?.error || "pCloud error"} (${last?.result ?? "?"})` });
 }
 

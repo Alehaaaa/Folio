@@ -9,7 +9,7 @@ let failed = 0; const check = (name, ok, detail = "") => { console.log((ok ? "PA
 // The fake pCloud: path → Buffer (files) or true (folders).
 const fsys = new Map([["/", true]]);
 const sha1 = (s) => crypto.createHash("sha1").update(s).digest("hex");
-const digests = new Set(); const tokens = new Set(); const calls = [];
+const digests = new Set(); const tokens = new Set(); const tfa = new Set(); const calls = [];
 const parent = (p) => p.replace(/\/[^/]+$/, "") || "/";
 async function api(route) {
   const req = route.request(), u = new URL(req.url());
@@ -32,10 +32,29 @@ async function api(route) {
     if (params.passworddigest) return json({ result: 1000, error: "Log in required." }); // as the real pCloud does now
     const ok = params.password === "secret";
     // A new device: pCloud emails a code and wants it before signing in.
-    if (ok && params.username.startsWith("coded") && params.code !== "424242") return json({ result: 1022, error: "Please provide 'code'." });
+    // Two-factor accounts: userinfo never takes the code (as the real pCloud).
+    if (ok && params.username.startsWith("coded")) return json({ result: 1022, error: "Please provide 'code'." });
     if (!ok) return json({ result: 2000, error: "Log in failed." });
     if (u.host !== "eapi.pcloud.com") return json({ result: 2321, error: "This user is on another location." });
     const t = crypto.randomBytes(8).toString("hex"); tokens.add(t); return json({ result: 0, auth: t, email: params.username });
+  }
+  if (["login", "tfa_login"].includes(method)) {
+    if (ct.startsWith("multipart/form-data")) {
+      const boundary = ct.split("boundary=")[1];
+      for (const part of req.postDataBuffer().toString("utf8").split("--" + boundary)) {
+        const m = /name="([^"]+)"\r\n\r\n([\s\S]*)\r\n$/.exec(part);
+        if (m) params[m[1]] = m[2];
+      }
+    }
+    if (method === "login") {
+      if (params.password !== "secret") return json({ result: 2000, error: "Log in failed." });
+      if (u.host !== "eapi.pcloud.com") return json({ result: 2321, error: "This user is on another location." });
+      if (params.username.startsWith("coded")) { const t = "tfa" + crypto.randomBytes(4).toString("hex"); tfa.add(t); return json({ result: 2297, error: "Two-factor authentication required.", token: t }); }
+      const t = crypto.randomBytes(8).toString("hex"); tokens.add(t); return json({ result: 0, auth: t, email: params.username });
+    }
+    if (!tfa.has(params.token)) return json({ result: 2064, error: "Expired token." });
+    if (params.code !== "424242" || params.trustdevice !== "1" || !params.deviceid) return json({ result: 2012, error: "Invalid 'code' provided." });
+    const t = crypto.randomBytes(8).toString("hex"); tokens.add(t); return json({ result: 0, auth: t });
   }
   if (!tokens.has(params.auth)) return json({ result: 1000, error: "Log in required." });
   if (method === "userinfo") return json({ result: 0, email: "x" });
@@ -101,7 +120,7 @@ await C.click("[data-b=pcloud]"); await C.waitForTimeout(300);
 await C.fill("[name=email]", "coded@example.com"); await C.fill("[name=password]", "secret"); await C.click("[data-go]"); await C.waitForTimeout(1500);
 const asked = await C.isVisible("[name=code]");
 await C.fill("[name=code]", "424 242"); await C.click("[data-go]"); await C.waitForTimeout(4000);
-check("A new device is asked for pCloud's emailed code, then signs in", asked && await C.evaluate(() => !!JSON.parse(localStorage.getItem("folio.sync.pcloud") || "null")?.auth));
+check("A two-factor account is asked for the code and signs in through tfa_login", asked && await C.evaluate(() => !!JSON.parse(localStorage.getItem("folio.sync.pcloud") || "null")?.auth));
 const remote = await B.evaluate(async () => [...(await import("./js/sync.js")).sync.remote.keys()]);
 check("Device B lists both books", remote.length === 2, remote.join(", "));
 for (const n of remote) await B.evaluate(async (n) => (await import("./js/sync.js")).want(n), n);
