@@ -2,6 +2,7 @@
 // themes in light and dark, the fonts, size, spacing, justification, pages or
 // scrolling. Its colors are the reader's own, never the app's.
 
+import { joinSplits } from "./joinsplits.js";
 import { h, esc, icon, toast } from "./ui.js";
 import { prefs, emit } from "./db.js";
 import { book, fileFor, update } from "./library.js";
@@ -81,7 +82,13 @@ export async function openReader(id) {
   document.body.append(el);
   document.body.style.overflow = "hidden";
 
-  const epub = ePub(await blob.arrayBuffer());
+  // Files the book was cut into mid-text read as one (see joinsplits.js).
+  let buffer = await blob.arrayBuffer();
+  const joined = await joinSplits(buffer).catch((e) => { console.warn("Folio reader: couldn't join split files", e); return null; });
+  if (joined) buffer = joined.buffer;
+  const groupOf = (m) => joined?.parts[m] || [m];
+  const mergedIndex = (orig) => (joined ? Math.max(0, joined.parts.findIndex((g) => g.includes(orig))) : orig);
+  const epub = ePub(buffer);
   const panel = el.querySelector(".reader-panel");
   const scrub = el.querySelector(".reader-scrub");
   const where = el.querySelector(".where");
@@ -132,9 +139,14 @@ export async function openReader(id) {
   // Back to where you were: the saved spot here, else the chapter and its fraction from Folio Sync.
   await epub.ready;
   let target = b.cfi || undefined;
-  if (!target && b.chapter > 0) target = epub.spine.get(b.chapter)?.href;
+  if (!target && b.chapter > 0) target = epub.spine.get(mergedIndex(b.chapter))?.href;
   await rendition.display(target).catch(() => rendition.display());
-  if (!b.cfi && b.fraction > 0.01 && flow === "paginated") {
+  const group = groupOf(mergedIndex(b.chapter));
+  if (!b.cfi && group.length > 1) {
+    // Inside a joined file: the original file's part, at the same share of its text.
+    const cfi = partCFI(b.chapter, b.fraction || 0);
+    if (cfi) await rendition.display(cfi).catch(() => {});
+  } else if (!b.cfi && b.fraction > 0.01 && flow === "paginated") {
     const loc = rendition.currentLocation();
     const total = loc?.start?.displayed?.total || 1;
     for (let i = 1; i < Math.round(b.fraction * total); i++) await rendition.next();
@@ -144,12 +156,60 @@ export async function openReader(id) {
   // Positions for the scrubber; whole-book percentages come once these are built.
   epub.locations.generate(1600).then(() => { report(rendition.currentLocation()); });
 
+  // An original file's text: its wrapper, plus words moved into the paragraph before it.
+
+  /** A CFI at a share of an original file's text, inside its joined file (shown now). */
+  function partNodes(doc, orig) { return [...doc.querySelectorAll(`[data-folio-part="${orig}"]`)]; }
+
+  function partCFI(orig, fraction) {
+    const contents = rendition.getContents()[0];
+    const doc = contents?.document;
+    const els = doc ? partNodes(doc, orig) : [];
+    if (!els.length) return null;
+    const total = els.reduce((n, e) => n + e.textContent.length, 0);
+    let goal = Math.floor(total * Math.min(0.999, Math.max(0, fraction)));
+    for (const el of els) {
+      const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (goal <= node.length) { const r = doc.createRange(); r.setStart(node, goal); r.setEnd(node, goal); return contents.cfiFromRange(r); }
+        goal -= node.length;
+      }
+    }
+    return contents.cfiFromNode(els[0]);
+  }
+
+  /** The original spine index and the share of its text read, for a spot in a joined file. */
+  function partAt(loc) {
+    const group = groupOf(loc.start.index ?? 0);
+    if (group.length < 2) return null;
+    try {
+      const range = rendition.getRange(loc.start.cfi);
+      const node = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+      const here = node.closest("[data-folio-part]");
+      if (!here) return { chapter: group[0], fraction: 0 };
+      const orig = Number(here.getAttribute("data-folio-part"));
+      const els = partNodes(node.ownerDocument, orig);
+      let before = 0, total = 0;
+      for (const el of els) {
+        const len = el.textContent.length;
+        total += len;
+        if (el.contains(range.startContainer)) {
+          const r = el.ownerDocument.createRange(); r.setStart(el, 0); r.setEnd(range.startContainer, range.startOffset);
+          before += r.toString().length;
+        } else if (el.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) before += len;
+      }
+      return { chapter: orig, fraction: Math.min(1, before / Math.max(1, total)) };
+    } catch { return { chapter: group[0], fraction: 0 }; }
+  }
+
   function report(loc) {
     if (!loc?.start || !located) return;
-    const chapter = loc.start.index ?? 0;
     const disp = loc.start.displayed || { page: 1, total: 1 };
-    const fraction = disp.total > 1 ? (disp.page - 1) / disp.total : 0;
-    let progress = epub.locations.length() ? epub.locations.percentageFromCfi(loc.start.cfi) : (chapter + fraction) / Math.max(1, epub.spine.length);
+    const inPart = partAt(loc);
+    const chapter = inPart ? inPart.chapter : groupOf(loc.start.index ?? 0)[0];
+    const fraction = inPart ? inPart.fraction : disp.total > 1 ? (disp.page - 1) / disp.total : 0;
+    let progress = epub.locations.length() ? epub.locations.percentageFromCfi(loc.start.cfi) : ((loc.start.index ?? 0) + (disp.total > 1 ? (disp.page - 1) / disp.total : 0)) / Math.max(1, epub.spine.length);
     if (loc.atEnd) progress = 1;
     scrub.value = Math.round(progress * 1000);
     const left = disp.total - disp.page;
