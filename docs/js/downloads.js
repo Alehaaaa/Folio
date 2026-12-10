@@ -16,7 +16,7 @@ const persist = () => { prefs.set("downloads.jobs", queue.jobs.slice(0, 60)); em
 // A job left half-way by a closed tab starts again.
 for (const j of queue.jobs) if (!["done", "failed", "cancelled"].includes(j.state)) { j.state = "queued"; j.status = "Waiting"; }
 
-const simpleTitle = (t) => String(t || "").split(":")[0].split(";")[0].toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]/gu, "");
+const simpleTitle = (t) => String(t || "").replace(/\s*[([][^)\]]*[)\]]\s*/g, " ").split(":")[0].split(";")[0].toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]/gu, "");
 
 /** Every enabled source's matching copies, best first. events(name, {log|status}) */
 export async function findCopies(title, author, language, events = () => {}) {
@@ -24,7 +24,8 @@ export async function findCopies(title, author, language, events = () => {}) {
   const wanted = matchKey(author, title);
   const wantedTitle = simpleTitle(title);
   const lastName = (String(author || "").split(/,|&| and /)[0].trim().split(" ").pop() || "").toLowerCase();
-  const shortTitle = String(title).split(":")[0];
+  // Series notes like "(El archivo de las tormentas 1)" stay out of the query.
+  const shortTitle = String(title).replace(/\s*[([][^)\]]*[)\]]\s*/g, " ").split(":")[0].trim() || String(title);
   const query = `${shortTitle} ${lastName}`.trim();
   const sources = ordered("source").filter((e) => isEnabled(e.id) && e.manifest.canSearch && supportsLanguage(e.manifest, language)
     && !(e.manifest.settings.some((s) => s.kind === "list") && !Object.values(configFor(e.id)).some((v) => String(v).trim())));
@@ -175,7 +176,7 @@ async function runJob(job) {
       set("searching", "Searching your sources…");
       // Look for the edition in your language under the title it has there.
       if (job.language && job.searchTitle == null) {
-        const t = await titleIn({ hcID: job.hardcoverBookID, olKey: job.olKey, title: job.title }, job.language);
+        const t = job.language === "en" ? null : await titleIn({ hcID: job.hardcoverBookID, olKey: job.olKey, title: job.title, author: job.author }, job.language);
         job.searchTitle = t || "";
         log(job, t ? `${displayName(job.language)} edition: ${t}` : `No ${displayName(job.language)} title known; searching “${job.title}” in ${displayName(job.language)}`);
       }

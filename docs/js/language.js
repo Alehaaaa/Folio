@@ -69,6 +69,16 @@ export function matches(value, expected) {
 // ---------- The title in a language ----------
 
 const cache = new Map();
+
+// The best-formed real title among an edition list, as EditionTitle.best in
+// the app: "El camino de los reyes" over "CAMINO DE LOS REYES (EL ARCHIVO…)".
+// Titles are picked, never rewritten.
+function bestTitle(titles) {
+  const counts = new Map();
+  for (const t of titles) if (t && t.trim()) counts.set(t.trim(), (counts.get(t.trim()) || 0) + 1);
+  const shape = (t) => (t === t.toUpperCase() && /\p{L}/u.test(t) ? 4 : 0) + (/[([]/.test(t) ? 2 : 0) + (/[/|]/.test(t) ? 2 : 0) + (t.length > 60 ? 1 : 0);
+  return [...counts].sort((a, b) => shape(a[0]) - shape(b[0]) || b[1] - a[1] || a[0].length - b[0].length)[0]?.[0] || null;
+}
 let hcLanguages = null;
 
 async function hardcoverTitle(hcID, lang) {
@@ -81,18 +91,13 @@ async function hardcoverTitle(hcID, lang) {
   if (!wanted.length) return null;
   const j = JSON.parse(await hardcoverRaw(`query T($id: Int!, $names: [String!]!) { books(where: {id: {_eq: $id}}) {
     editions(where: {language: {language: {_in: $names}}}, order_by: [{users_count: desc}, {id: asc}], limit: 20) { title } } }`, { id: hcID, names: wanted }));
-  return (j.data?.books?.[0]?.editions || []).map((e) => e.title).find(Boolean) || null;
+  return bestTitle((j.data?.books?.[0]?.editions || []).map((e) => e.title));
 }
 
 async function openLibraryTitle(olKey, lang) {
   const work = String(olKey).replace(/^\/?works\//, "").replace(/^\//, "");
   const j = await getJSON(`https://openlibrary.org/works/${work}/editions.json?limit=200`);
-  const counts = new Map();
-  for (const e of j.entries || []) {
-    if (!(e.languages || []).some((l) => code(l.key) === lang) || !e.title) continue;
-    counts.set(e.title, (counts.get(e.title) || 0) + 1);
-  }
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  return bestTitle((j.entries || []).filter((e) => (e.languages || []).some((l) => code(l.key) === lang)).map((e) => e.title));
 }
 
 /** The book's title in a language, or null when no edition in it is known. */
@@ -102,7 +107,15 @@ export async function titleIn(book, lang) {
   if (cache.has(key)) return cache.get(key);
   let t = null;
   try { if (book.hcID) t = await hardcoverTitle(book.hcID, lang); } catch {}
-  try { if (!t && book.olKey) t = await openLibraryTitle(book.olKey, lang); } catch {}
+  let olKey = book.olKey;
+  // No Open Library work yet (a Hardcover or library book): find it by title and author.
+  try {
+    if (!t && !olKey && book.title) {
+      const q = new URLSearchParams({ title: book.title, author: book.author || "", limit: "3", fields: "key,title" });
+      olKey = (await getJSON(`https://openlibrary.org/search.json?${q}`)).docs?.[0]?.key || null;
+    }
+  } catch {}
+  try { if (!t && olKey) t = await openLibraryTitle(olKey, lang); } catch {}
   cache.set(key, t);
   return t;
 }

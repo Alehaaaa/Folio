@@ -384,7 +384,8 @@ export function findSourceSheet(b, { free = false } = {}) {
     } else {
       const lang = readingLanguage();
       const t = await titleIn(b, lang);
-      if (t && t !== b.title) logEl.textContent += `${langName(lang)} edition: ${t}\n`;
+      logEl.textContent += t && t !== b.title ? `${langName(lang)} edition: ${t}\n` : `No ${langName(lang)} title known; searching “${b.title}”\n`;
+      status.innerHTML = `<span class="spinner"></span> Searching your sources for ${esc(t || b.title)} (${esc(langName(lang))})…`;
       ({ copies, problems, searched } = await findCopies(t || b.title, b.author, lang, events));
       if (!copies.length && t && t !== b.title) ({ copies, problems, searched } = await findCopies(b.title, b.author, lang, events));
     }
