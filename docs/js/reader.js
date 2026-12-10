@@ -6,6 +6,7 @@ import { h, esc, icon, toast } from "./ui.js";
 import { prefs, emit } from "./db.js";
 import { book, fileFor, update } from "./library.js";
 import { values, openBooks, requestSync } from "./sync.js";
+import { addReading } from "./states.js";
 
 export const THEMES = {
   original: { light: ["#FFFFFF", "#1C1C1E", "#0A64D6"], dark: ["#121212", "#E3E3E5", "#5AA2FF"], name: "Original", font: "original" },
@@ -257,12 +258,7 @@ export async function openReader(id) {
     current = null;
     // Reading time, kept by day like LibraryData.secondsByDay.
     const secs = Math.round((Date.now() - openedAt) / 1000);
-    if (secs > 5) {
-      const days = prefs.get("reading.secondsByDay", {});
-      const day = new Date().toISOString().slice(0, 10);
-      days[day] = (days[day] || 0) + Math.min(secs, 4 * 3600);
-      prefs.set("reading.secondsByDay", days);
-    }
+    if (secs > 5) addReading(Math.min(secs, 4 * 3600));
     emit("library", id);
     requestSync(1);
   }

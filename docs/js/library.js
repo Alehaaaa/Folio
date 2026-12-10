@@ -15,6 +15,7 @@ const coverURLs = new Map();
 
 export async function loadLibrary() {
   library.books = (await db.all("books")).sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+  for (const b of library.books) lastStatus.set(b.id, b.status);
   library.collections = (await db.get("kv", "collections")) || [];
   emit("library");
 }
@@ -60,9 +61,13 @@ export async function sha256Hex(buf) {
   return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-export async function save(b, { touch = true } = {}) {
+const lastStatus = new Map();
+export async function save(b, { touch = true, fromStates = false } = {}) {
   if (touch) b.changedAt = Date.now();
   const i = library.books.findIndex((x) => x.id === b.id);
+  const before = lastStatus.get(b.id) ?? (i >= 0 ? library.books[i].status : undefined);
+  if (before !== undefined && before !== b.status && !fromStates && !b.cloudOnly) emit("status-changed", b);
+  lastStatus.set(b.id, b.status);
   if (i >= 0) library.books[i] = b; else library.books.push(b);
   await db.put("books", b.id, b);
   emit("library", b.id);
@@ -71,6 +76,7 @@ export async function save(b, { touch = true } = {}) {
 export async function update(id, change, opts) {
   const b = book(id);
   if (!b) return;
+  if (!lastStatus.has(id)) lastStatus.set(id, b.status);
   change(b);
   await save(b, opts);
 }

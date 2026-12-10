@@ -405,3 +405,13 @@ button.row:hover { background: color-mix(in srgb, var(--sage) 50%, transparent);
 .toc a { display: block; padding: 8px 4px; color: var(--r-fg); border-bottom: .5px solid color-mix(in srgb, var(--r-fg) 12%, transparent); font: 15px var(--serif); }
 .toc a.sub { padding-left: 20px; font-size: 14px; opacity: .85; }
 .reader-scrub { width: min(520px, 70%); accent-color: var(--r-accent); }
+
+.stars { display: inline-flex; align-items: center; margin-left: 4px; }
+.star { border: 0; background: none; font-size: 22px; color: var(--line); padding: 0 1px; line-height: 1; }
+.star.on { color: var(--caution); }
+.star.half { background: linear-gradient(90deg, var(--caution) 50%, var(--line) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.book-hero > * { min-width: 0; }
+.book-hero .chips { flex-wrap: wrap; overflow: visible; }
+.cloth .t { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; align-items: unset; margin: auto 0; }
+.row-scroll { min-width: 0; }
+main#view { overflow-x: clip; }

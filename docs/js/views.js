@@ -11,6 +11,7 @@ import { extStore, ordered, isEnabled, setEnabled, configFor, setConfig, move, c
 import { sync, syncNow, displayCode, normalizedCode, want, wanted, values } from "./sync.js";
 import { proxyList, DEFAULT_PROXIES } from "./net.js";
 import { go, importFiles } from "./app.js";
+import { stateKeys, stateFor, setStatus as setBookState, setRating, STATUS, STATUS_LABEL, secondsRead, dayKey, collectionNames, addCollection, removeCollection } from "./states.js";
 
 // Re-render the current page when what it shows changes; stops when the page goes.
 function live(page, events, draw) {
@@ -49,9 +50,33 @@ function bookMenu(b, at) {
   for (const [s, label] of Object.entries(statusLabel)) if (s !== b.status) items.push({ label: s === "none" ? "Clear Status" : "Mark as " + label, run: () => setStatus(b, s) });
   items.push("-");
   if (!b.cloudOnly) items.push({ label: nookHidden()[(b.hardcoverBookID ? "hc-" + b.hardcoverBookID : "key-" + matchKey(b.author, b.title))] ? "Show in Nook" : "Hide from Nook", run: () => toggleNook(b) });
+  if (!b.cloudOnly) items.push({ label: "Add to Collection…", run: () => collectionSheet(b) });
   if (!b.cloudOnly) items.push({ label: "Download EPUB", run: () => downloadFile(b) });
   items.push({ label: "Remove from Library", danger: true, run: () => removeBook(b) });
   menu(at, items);
+}
+
+function collectionSheet(b) {
+  const draw = () => {
+    const names = collectionNames();
+    const mine = new Set(book(b.id)?.collections || []);
+    s.body.innerHTML = `<div class="group">${names.map((n) => `<div class="row"><span class="label">${esc(n)}</span>${toggleHTML(mine.has(n), `data-c="${esc(n)}"`)}</div>`).join("") || `<div class="row muted">No collections yet.</div>`}</div>
+      <div class="group" style="margin-top:14px"><label class="row"><input type="text" placeholder="New collection" style="text-align:left;color:var(--ink)"><button class="btn ghost">Add</button></label></div>`;
+    s.body.querySelectorAll("[data-c]").forEach((x) => x.onchange = () => update(b.id, (y) => {
+      const set = new Set(y.collections || []);
+      if (x.checked) set.add(x.dataset.c); else set.delete(x.dataset.c);
+      y.collections = [...set].sort();
+    }));
+    s.body.querySelector("button.btn").onclick = async () => {
+      const name = s.body.querySelector("input").value.trim();
+      if (!name) return;
+      addCollection(name);
+      await update(b.id, (y) => { y.collections = [...new Set([...(y.collections || []), name])].sort(); });
+      draw();
+    };
+  };
+  const s = sheet("Collections", "");
+  draw();
 }
 
 function toggleNook(b) {
@@ -91,14 +116,13 @@ export async function home(page) {
     await renderNook(page.querySelector(".nook-host"), { onOpen: (b) => go("#/book/lib/" + b.id) });
     const more = page.querySelector(".home-more");
     // Reading activity, like Home's goals strip.
-    const days = prefs.get("reading.secondsByDay", {});
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dayKey();
     const goal = prefs.get("goals.dailyMinutes", 20);
     let streak = 0;
-    for (let d = new Date(); ; d.setDate(d.getDate() - 1)) { if ((days[d.toISOString().slice(0, 10)] || 0) >= 60) streak++; else if (d.toISOString().slice(0, 10) !== today) break; if (streak > 3650) break; }
+    for (let d = new Date(); streak < 3650; d.setDate(d.getDate() - 1)) { if (secondsRead(dayKey(d)) >= 60) streak++; else if (dayKey(d) !== today) break; }
     const finishedThisYear = library.books.filter((b) => b.finishedAt && new Date(b.finishedAt).getFullYear() === new Date().getFullYear()).length;
     more.innerHTML = `<h2 class="section">Your reading</h2><div class="stat-row">
-      <div class="panel stat"><div class="eyebrow">Today</div><div class="n">${Math.round((days[today] || 0) / 60)} <span class="muted small">of ${goal} min</span></div></div>
+      <div class="panel stat"><div class="eyebrow">Today</div><div class="n">${Math.round(secondsRead(today) / 60)} <span class="muted small">of ${goal} min</span></div></div>
       <div class="panel stat"><div class="eyebrow">Streak</div><div class="n">${streak} <span class="muted small">day${streak === 1 ? "" : "s"}</span></div></div>
       <div class="panel stat"><div class="eyebrow">Finished in ${new Date().getFullYear()}</div><div class="n">${finishedThisYear}</div></div>
       <div class="panel stat"><div class="eyebrow">Library</div><div class="n">${library.books.filter((b) => !b.cloudOnly).length}</div></div></div>`;
@@ -109,7 +133,7 @@ export async function home(page) {
     }
   };
   await draw();
-  live(page, ["library", "values"], draw);
+  live(page, ["library", "values", "states"], draw);
 }
 
 // ---------- Library ----------
@@ -128,7 +152,7 @@ export async function libraryView(page) {
   page.querySelector("input").oninput = (e) => { q = e.target.value.toLowerCase(); draw(); };
   const draw = async () => {
     const filters = { all: "All", wantToRead: "Want to Read", reading: "Reading", finished: "Finished" };
-    for (const c of library.collections) filters["c:" + c] = c;
+    for (const c of collectionNames()) filters["c:" + c] = c;
     if (sync.remote.size) filters.cloud = "On Other Devices";
     const seg = page.querySelector(".segmented");
     seg.innerHTML = Object.entries(filters).map(([k, l]) => `<button class="${filter === k ? "active" : ""}" data-f="${esc(k)}">${esc(l)}</button>`).join("");
@@ -273,8 +297,18 @@ export async function bookPage(page, [kind, ref]) {
       actions.querySelector("[data-more]").onclick = (e) => bookMenu(lib, e.currentTarget);
     } else {
       const queued = queue.jobs.find((j) => matchKey(j.author, j.title) === matchKey(b.author, b.title) && !["failed", "cancelled"].includes(j.state));
+      const keys = stateKeys(b.hcID, b.title, b.author);
+      const st = stateFor(keys);
       actions.innerHTML = `<button class="btn" data-get ${queued ? "disabled" : ""}>${icon.download} ${queued ? (queued.state === "done" ? "Downloaded" : "In Downloads") : "Get Book"}</button>
-        <button class="btn secondary" data-find>Find Source</button>`;
+        <button class="btn secondary" data-state>${st.status ? (st.status === STATUS.wantToRead ? "✓ " : "") + STATUS_LABEL[st.status] : "Want to Read"}</button>
+        <button class="btn secondary" data-find>Find Source</button>
+        <span class="stars" aria-label="Your rating">${[1, 2, 3, 4, 5].map((n) => `<button class="star ${st.rating >= n ? "on" : st.rating >= n - 0.5 ? "half" : ""}" data-star="${n}" aria-label="${n} stars">★</button>`).join("")}</span>`;
+      actions.querySelector("[data-state]").onclick = (e) => {
+        if (!st.status) { setBookState(keys, STATUS.wantToRead); draw(more); toast("Added to Want to Read"); return; }
+        menu(e.currentTarget, [...Object.entries(STATUS_LABEL).map(([k, l]) => ({ label: (st.status === Number(k) ? "✓ " : "   ") + l, run: () => { setBookState(keys, Number(k)); draw(more); } })),
+          "-", { label: "Remove Status", danger: true, run: () => { setBookState(keys, null); draw(more); } }]);
+      };
+      actions.querySelectorAll("[data-star]").forEach((x) => x.onclick = () => { const n = Number(x.dataset.star); setRating(keys, st.rating === n ? null : n); draw(more); });
       actions.querySelector("[data-get]").onclick = () => { enqueue({ title: b.title, author: b.author, cover: b.cover, hardcoverBookID: b.hcID, language: b.language }); toast("Looking for it in your sources"); draw(more); };
       actions.querySelector("[data-find]").onclick = () => findSourceSheet(b);
     }

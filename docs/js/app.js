@@ -9,6 +9,7 @@ import { loadExtensions, adoptSynced } from "./extensions.js";
 import { startSync, sync, values } from "./sync.js";
 import { run as runDownloads } from "./downloads.js";
 import * as views from "./views.js";
+import "./states.js";
 
 const TABS = [
   { id: "home", label: "Home", icon: icon.home },

@@ -111,6 +111,10 @@ function state() {
 }
 const saveState = (s) => prefs.set("sync.state", s);
 
+/** name → (mine, theirs) → merged JSON, for values merged rather than replaced. */
+export const mergers = {};
+export const deviceID = () => state().deviceID;
+
 /** Synced settings this browser holds: name → { json, updatedAt }. */
 export const values = {
   all() { return prefs.get("sync.values", {}); },
@@ -126,6 +130,8 @@ export const values = {
   },
   adopt(name, v) {
     const all = this.all();
+    // Values that merge (statuses, reading time, collections) keep both sides.
+    if (mergers[name] && all[name]) v = { json: mergers[name](all[name].json, v.json), updatedAt: v.updatedAt };
     all[name] = v;
     prefs.set("sync.values", all);
     emit("values", name);
