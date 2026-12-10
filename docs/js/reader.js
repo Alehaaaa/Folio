@@ -75,7 +75,7 @@ export async function openReader(id) {
     <div class="reader-stage">
       <div id="reader-view"></div>
       <div class="tapzone left" data-act="prev"></div><div class="tapzone right" data-act="next"></div>
-      <div class="reader-panel" hidden></div>
+      <div class="reader-panel toc-panel" hidden></div><div class="reader-panel look-panel" hidden></div>
     </div>
     <div class="reader-bottom"><input type="range" class="reader-scrub" min="0" max="1000" value="0" aria-label="Position"><span class="where"></span></div>
   </div>`);
@@ -89,7 +89,23 @@ export async function openReader(id) {
   const groupOf = (m) => joined?.parts[m] || [m];
   const mergedIndex = (orig) => (joined ? Math.max(0, joined.parts.findIndex((g) => g.includes(orig))) : orig);
   const epub = ePub(buffer);
-  const panel = el.querySelector(".reader-panel");
+  const tocPanel = el.querySelector(".toc-panel"), lookPanel = el.querySelector(".look-panel");
+  // On a wide screen the contents sit left of the page and the look right of
+  // it, both open at once if you like; on a narrow one they float over it.
+  const docked = () => innerWidth >= 1200;
+  const panelsHidden = () => tocPanel.hidden && lookPanel.hidden;
+  const layoutPanels = () => {
+    el.classList.toggle("docked", docked());
+    el.classList.toggle("toc-open", docked() && !tocPanel.hidden);
+    el.classList.toggle("look-open", docked() && !lookPanel.hidden);
+    if (docked()) prefs.set("reader.docked", { toc: !tocPanel.hidden, look: !lookPanel.hidden });
+    requestAnimationFrame(() => { try { rendition?.resize(); } catch {} });
+  };
+  const showPanel = (which, show) => {
+    if (show && !docked()) (which === tocPanel ? lookPanel : tocPanel).hidden = true;
+    which.hidden = !show;
+    layoutPanels();
+  };
   const scrub = el.querySelector(".reader-scrub");
   const where = el.querySelector(".where");
   let rendition;
@@ -283,7 +299,7 @@ export async function openReader(id) {
 
   // Chrome hides while reading; a tap in the middle brings it back.
   let chromeTimer;
-  const showChrome = () => { el.classList.remove("chrome-hidden"); clearTimeout(chromeTimer); chromeTimer = setTimeout(() => { if (panel.hidden) el.classList.add("chrome-hidden"); }, 3500); };
+  const showChrome = () => { el.classList.remove("chrome-hidden"); clearTimeout(chromeTimer); chromeTimer = setTimeout(() => { if (panelsHidden()) el.classList.add("chrome-hidden"); }, 3500); };
   showChrome();
   rendition.on("click", showChrome);
   el.addEventListener("pointermove", (e) => { if (e.clientY < 70 || e.clientY > innerHeight - 60) showChrome(); });
@@ -300,7 +316,7 @@ export async function openReader(id) {
   function onKey(e) {
     if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) { e.preventDefault?.(); rendition.next(); }
     if (e.key === "ArrowLeft" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) { e.preventDefault?.(); rendition.prev(); }
-    if (e.key === "Escape") { if (!panel.hidden) panel.hidden = true; else close(); }
+    if (e.key === "Escape") { if (!panelsHidden()) { tocPanel.hidden = lookPanel.hidden = true; layoutPanels(); } else close(); }
   }
   document.addEventListener("keydown", onKey);
 
@@ -319,22 +335,45 @@ export async function openReader(id) {
     if (act === "look") showLook();
   });
 
+  // The chapter you're in, highlighted in the contents.
+  function markChapter() {
+    if (tocPanel.hidden) return;
+    const href = rendition.currentLocation()?.start?.href || "";
+    const file = href.split("#")[0].split("/").pop();
+    let active = null;
+    for (const a of tocPanel.querySelectorAll("[data-href]")) {
+      a.classList.remove("active");
+      if (file && a.dataset.href.split("#")[0].split("/").pop() === file && !active) active = a;
+    }
+    if (active) { active.classList.add("active"); if (docked()) active.scrollIntoView({ block: "nearest" }); }
+  }
+  rendition.on("relocated", markChapter);
+  addEventListener("resize", layoutPanels);
+  // Panels you left open on a wide screen open again with the book.
+  if (docked()) {
+    const d = prefs.get("reader.docked", {});
+    if (d.toc) showTOC();
+    if (d.look) showLook();
+  }
+
   async function showTOC() {
-    if (!panel.hidden && panel.dataset.kind === "toc") { panel.hidden = true; return; }
+    if (!tocPanel.hidden) { showPanel(tocPanel, false); return; }
     const nav = await epub.loaded.navigation;
     const items = [];
     const walk = (list, depth) => list.forEach((t) => { items.push(`<a href="#" class="${depth ? "sub" : ""}" data-href="${esc(t.href)}">${esc(t.label.trim())}</a>`); walk(t.subitems || [], depth + 1); });
     walk(nav.toc || [], 0);
-    panel.innerHTML = `<h4>Contents</h4><div class="toc">${items.join("") || '<p class="small">This book has no table of contents.</p>'}</div>`;
-    panel.dataset.kind = "toc"; panel.hidden = false;
-    panel.querySelectorAll("[data-href]").forEach((a) => a.onclick = (ev) => { ev.preventDefault(); rendition.display(a.dataset.href); panel.hidden = true; });
+    tocPanel.innerHTML = `<h4>Contents</h4><div class="toc">${items.join("") || '<p class="small">This book has no table of contents.</p>'}</div>`;
+    showPanel(tocPanel, true);
+    markChapter();
+    tocPanel.querySelectorAll("[data-href]").forEach((a) => a.onclick = (ev) => { ev.preventDefault(); rendition.display(a.dataset.href); if (!docked()) showPanel(tocPanel, false); });
   }
 
-  function showLook() {
-    if (!panel.hidden && panel.dataset.kind === "look") { panel.hidden = true; return; }
+  function showLook(refresh = false) {
+    if (!lookPanel.hidden && !refresh) { showPanel(lookPanel, false); return; }
     const { appearance, prefs: p } = look();
     const dark = isDark(appearance);
-    panel.dataset.kind = "look"; panel.hidden = false;
+    if (lookPanel.hidden) showPanel(lookPanel, true);
+    const panel = lookPanel;
     panel.innerHTML = `
       <h4>Themes</h4>
       <div class="themes">${Object.entries(THEMES).map(([k, t]) => {
@@ -354,10 +393,10 @@ export async function openReader(id) {
       <label class="check">Line spacing <input type="range" min="1" max="2.4" step="0.05" value="${p.lineSpacing}" data-num="lineSpacing"></label>
       <label class="check">Two pages on wide screens <input type="checkbox" data-bool="multipleColumns" ${p.multipleColumns ? "checked" : ""}></label>`;
     const relayout = () => { close(); openReader(id); };
-    panel.querySelectorAll("[data-theme]").forEach((x) => x.onclick = () => { setLook((l) => { l.prefs.theme = x.dataset.theme; }); apply(); showLook(); showLook(); });
+    panel.querySelectorAll("[data-theme]").forEach((x) => x.onclick = () => { setLook((l) => { l.prefs.theme = x.dataset.theme; }); apply(); showLook(true); });
     panel.querySelectorAll("[data-size]").forEach((x) => x.onclick = () => { setLook((l) => { l.prefs.fontSizeIndex = Math.max(0, Math.min(SIZES.length - 1, l.prefs.fontSizeIndex + Number(x.dataset.size))); }); apply(); });
     panel.querySelector("[data-font]").onchange = (ev) => { setLook((l) => { l.prefs.font = ev.target.value; }); apply(); };
-    panel.querySelectorAll("[data-appearance]").forEach((x) => x.onclick = () => { setLook((l) => { l.appearance = x.dataset.appearance; }); apply(); showLook(); showLook(); });
+    panel.querySelectorAll("[data-appearance]").forEach((x) => x.onclick = () => { setLook((l) => { l.appearance = x.dataset.appearance; }); apply(); showLook(true); });
     panel.querySelectorAll("[data-nav]").forEach((x) => x.onclick = () => { setLook((l) => { l.prefs.navigation = x.dataset.nav; }); relayout(); });
     panel.querySelectorAll("[data-bool]").forEach((x) => x.onchange = () => {
       setLook((l) => { l.prefs[x.dataset.bool] = x.checked; if (x.dataset.bool === "multipleColumns") {} });
@@ -367,6 +406,7 @@ export async function openReader(id) {
   }
 
   function close() {
+    removeEventListener("resize", layoutPanels);
     document.removeEventListener("keydown", onKey);
     try { rendition.destroy(); epub.destroy(); } catch {}
     el.remove();
