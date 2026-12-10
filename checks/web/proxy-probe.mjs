@@ -5,29 +5,11 @@ import fs from "node:fs";
 
 const ORIGIN = "https://alehaaaa.github.io";
 const proxies = {
-  "corsproxy.io": "https://corsproxy.io/?url={u}",
+  "cors.dev": "https://proxy.cors.dev/{raw}",
   "allorigins": "https://api.allorigins.win/raw?url={u}",
   "codetabs": "https://api.codetabs.com/v1/proxy?quest={u}",
   "cors.eu.org": "https://cors.eu.org/{raw}",
-  "cors.lol": "https://api.cors.lol/?url={u}",
-  "corsproxy.org": "https://corsproxy.org/?url={u}",
-  "thingproxy": "https://thingproxy.freeboard.io/fetch/{raw}",
-  "cors-anywhere.com": "https://cors-anywhere.com/{raw}",
-  "test.cors.workers.dev": "https://test.cors.workers.dev/?{raw}",
-  "everyorigin": "https://everyorigin.jwvbremen.nl/api/get?url={u}",
-  "whateverorigin": "https://whateverorigin.org/get?url={u}",
-  "corsfix": "https://proxy.corsfix.com/?{raw}",
-  "yacdn": "https://yacdn.org/proxy/{raw}",
-  "gobetween": "https://gobetween.oklabs.org/{raw}",
-  "cors.dev": "https://proxy.cors.dev/{raw}",
-  "cors.x2u.in": "https://cors.x2u.in/{raw}",
-  "cors.hyoo.ru": "https://cors.hyoo.ru/{raw}",
-  "htmldriven": "https://cors-proxy.htmldriven.com/?url={u}",
-  "afeld": "https://jsonp.afeld.me/?url={u}",
-  "herokuapp": "https://cors-anywhere.herokuapp.com/{raw}",
-  "allorigins-get": "https://api.allorigins.win/get?url={u}",
-  "whateverorigin-www": "https://www.whateverorigin.org/get?url={u}",
-  "corsproxy.io-old": "https://corsproxy.io/?{u}",
+  "corsproxy.io": "https://corsproxy.io/?url={u}",
 };
 const targets = {
   html: "https://example.com/",

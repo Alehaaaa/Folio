@@ -25,9 +25,14 @@ jobs:
           npm install playwright@1 >/dev/null
           npx playwright install --with-deps chromium
       - name: Probe free CORS proxies and APIs from a browser
+        continue-on-error: true
         run: cd checks/web && node proxy-probe.mjs && cat proxy-probe.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke-test Folio Web against the real sources
+        run: cd checks/web && node app-smoke.mjs ../../docs && cat app-smoke.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: web-check
-          path: checks/web/*.json
+          path: |
+            checks/web/*.json
+            checks/web/*.png
