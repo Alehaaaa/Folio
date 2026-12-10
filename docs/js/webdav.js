@@ -43,6 +43,21 @@ export class DAVError extends Error {
   }
 }
 
+// Services checked from a browser (checks/web/webdav-cors.sh): none of them
+// let a web page connect, so say so by name.
+const BLOCKING = [
+  [/(^|\.)pcloud\.com$/, "pCloud"], [/(^|\.)koofr\.net$/, "Koofr"], [/(^|\.)box\.com$/, "Box"],
+  [/(^|\.)yandex\.(com|ru)$/, "Yandex Disk"], [/(^|\.)mailbox\.org$/, "mailbox.org"], [/(^|\.)4shared\.com$/, "4shared"],
+  [/(^|\.)jianguoyun\.com$/, "Jianguoyun"], [/(^|\.)drivehq\.com$/, "DriveHQ"], [/(^|\.)thegood\.cloud$/, "The Good Cloud"],
+];
+function blockedMessage(url) {
+  let host = "";
+  try { host = new URL(url).hostname; } catch {}
+  const known = BLOCKING.find(([re]) => re.test(host));
+  if (known) return `${known[1]} blocks connections from web pages, so it can't sync with Folio Web. It still works in the Folio app on your iPhone and Mac.`;
+  return `${host || "This server"} didn't let this page connect. Browsers can only reach a WebDAV server that allows other sites (CORS), so it may still work in the Folio app.`;
+}
+
 const unreadable = new Map();
 const cache = new Map(); // url → { etag, channel }
 
@@ -64,7 +79,7 @@ export class DAV {
       return await fetch(url, { method, headers: h, body, cache: "no-store", signal: ctl.signal, credentials: "omit" });
     } catch (e) {
       if (e.name === "AbortError") throw new DAVError(408, "The WebDAV server didn't answer in time");
-      throw new DAVError(0);
+      throw new DAVError(0, blockedMessage(url));
     } finally { clearTimeout(t); }
   }
 
