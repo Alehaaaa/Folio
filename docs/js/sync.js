@@ -9,6 +9,8 @@
 import { prefs, emit, on } from "./db.js";
 import { library, syncKeys, syncName, save, importEPUB, fileFor, book } from "./library.js";
 import { request } from "./net.js";
+import { DAV, baseURL, bookPath, davName } from "./webdav.js";
+import { db } from "./db.js";
 
 const STORE = "https://textdb.dev/api/data/";
 const PREFIX = "folio1:";
@@ -93,6 +95,9 @@ export const sync = {
     return c;
   },
   set code(c) { prefs.set("sync.code", c); prefs.set("sync.state", null); requestSync(0); },
+  /** Where devices meet: "folio" (textdb.dev, sealed with the code) or "webdav". */
+  get backend() { return prefs.get("sync.backend", "folio"); },
+  get dav() { return prefs.get("sync.dav", { address: "", user: "", password: "" }); },
   syncing: false,
   lastSync: null,
   lastError: null,
@@ -103,10 +108,41 @@ export const sync = {
   offers: new Map(),
 };
 
+/** The WebDAV server for this round, when that's where devices meet. */
+function configuredDAV() {
+  if (sync.backend !== "webdav") return null;
+  const c = sync.dav, base = baseURL(c.address);
+  return base ? new DAV(base, c.user, c.password) : null;
+}
+let dav = null;
+
+/** Checks the server and the sign-in, then syncs through it. */
+export async function useWebDAV(address, user, password) {
+  const base = baseURL(address);
+  if (!base) throw new Error("That doesn't look like a WebDAV address");
+  await new DAV(base, user, password).check();
+  prefs.set("sync.dav", { address: base, user, password });
+  switchBackend("webdav");
+  sync.enabled = true; // and sync now
+}
+export function useFolioStore() { switchBackend("folio"); }
+
+function switchBackend(next) {
+  if (next === sync.backend) { requestSync(0); return; }
+  prefs.set("sync.backend", next);
+  // Files offered through the other store aren't there.
+  const s = state();
+  s.offers = {}; s.davUploads = {}; s.davSeen = {};
+  saveState(s);
+  sync.peers = []; sync.lastSync = null; sync.lastError = null; sync.offers = new Map();
+  emit("sync");
+  requestSync(0);
+}
+
 function state() {
   const s = prefs.get("sync.state", null) || {};
   s.deviceID ||= crypto.randomUUID().toUpperCase();
-  s.stamps ||= {}; s.valueStamps ||= {}; s.wants ||= []; s.offers ||= {};
+  s.stamps ||= {}; s.valueStamps ||= {}; s.wants ||= []; s.offers ||= {}; s.davUploads ||= {}; s.davSeen ||= {};
   return s;
 }
 const saveState = (s) => prefs.set("sync.state", s);
@@ -172,10 +208,15 @@ function record(b) {
 // ---------- Store ----------
 
 async function load(code) {
+  if (dav) return dav.loadChannel();
   const r = await request(STORE + await slot(code), { direct: true, timeout: 30 });
   if (r.status === 404) return { devices: {} };
   if (!r.ok) throw new Error("textdb.dev answered " + r.status);
   return open(await r.text(), code);
+}
+async function saveChannel(channel, code) {
+  if (dav) return dav.saveChannel(channel);
+  return store(await slot(code), await seal(channel, code));
 }
 async function store(name, text) {
   const r = await request(STORE + name, { method: "POST", body: text, headers: { "Content-Type": "text/plain" }, direct: true, timeout: 60 });
@@ -206,7 +247,9 @@ export async function syncNow() {
 async function oneRound() {
   await library.ready;
   const code = sync.code;
-  const s = state();
+  dav = configuredDAV();
+  if (sync.backend === "webdav" && !dav) throw new Error("Set up your WebDAV server");
+  let s = state();
   const channel = await load(code);
   const peers = Object.entries(channel.devices).filter(([id]) => id !== s.deviceID).map(([, d]) => d);
   const now = Date.now();
@@ -258,6 +301,7 @@ async function oneRound() {
       });
       if (m.pages) b.pages = m.pages;
       if (m.cover && /^https?:/.test(m.cover)) b.coverURL = m.cover;
+      if (m.cover && m.cover.startsWith("folio-cover:") && m.cover !== "folio-cover:pending") b.syncedCover = m.cover;
       await save(b, { touch: false });
       applied++;
     }
@@ -282,7 +326,8 @@ async function oneRound() {
   }
   sync.offers = new Map();
   for (const d of peers) for (const [name, f] of Object.entries(d.files || {})) {
-    if (f.chunks > 0 && !f.path) sync.offers.set(name, f);
+    // Sealed pieces in Folio's store, or a file on the WebDAV server.
+    if (dav ? !!f.path : f.chunks > 0 && !f.path) sync.offers.set(name, f);
   }
   // Wants met, or for books no device has any more.
   s.wants = s.wants.filter((n) => !local.has(n) && newest.has(n));
@@ -297,7 +342,7 @@ async function oneRound() {
 
   // Files other devices asked for that this browser has.
   const theyWant = new Set(peers.flatMap((d) => d.wants || []));
-  for (const name of Object.keys(s.offers)) if (!theyWant.has(name)) delete s.offers[name];
+  if (!dav) for (const name of Object.keys(s.offers)) if (!theyWant.has(name)) delete s.offers[name];
 
   const doc = deviceDoc(s, mine, now);
 
@@ -307,15 +352,139 @@ async function oneRound() {
     latest.devices[s.deviceID] = doc;
     const cutoff = now - 180 * 86400e3;
     for (const [id, d] of Object.entries(latest.devices)) if (id !== s.deviceID && d.savedAt < cutoff) delete latest.devices[id];
-    await store(await slot(code), await seal(latest, code));
+    await saveChannel(latest, code);
   }
   sync.peers = peers.map((d) => ({ name: d.deviceName, platform: d.platform, savedAt: d.savedAt })).sort((a, b) => b.savedAt - a.savedAt);
   saveState(s);
   if (applied) emit("library");
 
   // Then the files: send what others asked for, take what was sent to us.
-  await sendWanted(theyWant, code);
+  // On WebDAV every book goes up anyway, so any device can take it any time.
+  if (dav) {
+    const before = JSON.stringify(state().offers);
+    await uploadLibrary(peers);
+    await syncFolder(peers);
+    if (JSON.stringify(state().offers) !== before) requestSync(1);
+  } else await sendWanted(theyWant, code);
   await takeOffered(code);
+  await takePictures(code);
+}
+
+// ---------- WebDAV: every book's file on the server ----------
+
+async function uploadLibrary(peers) {
+  const s = state();
+  let budget = 60 * 1024 * 1024; // a page uploads more slowly than the app: the rest goes next round
+  const here = new Set();
+  for (const b of library.books) {
+    if (b.cloudOnly) continue;
+    const name = syncName(b);
+    if (!name) continue;
+    here.add(name);
+    const signature = `${b.fileName}|${b.fileSize}|${b.fileSha}`;
+    if (s.davUploads[name] === signature && s.offers[name]) continue;
+    const theirs = peers.map((d) => d.files?.[name]).filter((f) => f?.path);
+    // Another device already put this file, or its own copy of the book, there:
+    // the web never replaces another device's file.
+    const same = theirs.find((f) => f.sha === b.fileSha) || (s.offers[name] ? null : theirs[0]);
+    if (same) { s.offers[name] = same; s.davUploads[name] = signature; continue; }
+    if (budget <= 0) continue;
+    const blob = await fileFor(b.id);
+    if (!blob) continue;
+    budget -= blob.size;
+    const fileName = b.fileName || `${b.title}.epub`;
+    const path = await bookPath(name, `${(b.fileSha || "x").slice(0, 8)} ${fileName}`);
+    try {
+      await dav.put(path, blob, "application/epub+zip");
+      const old = s.offers[name]?.path;
+      if (old && old !== path) await dav.delete(old).catch(() => {});
+      s.offers[name] = { chunks: 1, size: blob.size, sha: b.fileSha, fileName, offeredAt: Date.now(), path };
+      s.davUploads[name] = signature;
+      emit("sync-file", { name, uploaded: true });
+    } catch (e) { console.warn("Folio Sync: couldn't put", b.title, "on the WebDAV server", e); }
+  }
+  // Books removed here: their file goes unless another device still offers it.
+  const stillOffered = new Set(peers.flatMap((d) => Object.values(d.files || {}).map((f) => f.path).filter(Boolean)));
+  for (const [name, offer] of Object.entries(s.offers)) {
+    if (here.has(name)) continue;
+    if (offer.path && !stillOffered.has(offer.path)) await dav.delete(offer.path).catch(() => {});
+    delete s.offers[name]; delete s.davUploads[name];
+  }
+  saveState(s);
+}
+
+const BOOK_FILE = /\.(epub)$/i;
+
+/** Book files dropped into the Folio folder by hand join the library, and this
+ * browser's files gone from the server go up again. */
+async function syncFolder(peers) {
+  let listed = [], booksListed = false;
+  try {
+    const books = await dav.list("Books");
+    if (books) { listed.push(...books); booksListed = true; }
+    const top = await dav.list("");
+    if (top) listed.push(...top);
+  } catch (e) { console.warn("Folio Sync: couldn't list the WebDAV folder", e); return; }
+  const s = state();
+  const present = new Set(listed.map((e) => e.path));
+  if (booksListed) {
+    const settled = Date.now() - 5 * 60e3;
+    for (const [name, offer] of Object.entries(s.offers)) {
+      if (offer.path && !present.has(offer.path) && offer.offeredAt < settled) { delete s.offers[name]; delete s.davUploads[name]; }
+    }
+  }
+  const known = new Set([...peers.flatMap((d) => Object.values(d.files || {}).map((f) => f.path)), ...Object.values(s.offers).map((f) => f.path)].filter(Boolean));
+  const seen = Object.fromEntries(Object.entries(s.davSeen).filter(([p]) => present.has(p)));
+  let taken = 0;
+  for (const entry of listed.sort((a, b) => (a.path < b.path ? -1 : 1))) {
+    if (taken >= 6) break;
+    const fileName = entry.path.split("/").pop();
+    if (known.has(entry.path) || seen[entry.path] === entry.size || !entry.size || entry.size > 200 * 1024 * 1024
+      || fileName.startsWith(".") || !BOOK_FILE.test(fileName)) continue;
+    taken++;
+    try {
+      const blob = await dav.get(entry.path);
+      if (!blob) continue;
+      seen[entry.path] = entry.size;
+      const had = new Set(library.books.filter((b) => !b.cloudOnly).flatMap(syncKeys));
+      const b = await importEPUB(blob, { fileName, quiet: true });
+      const name = syncName(b);
+      if (!b || (name && had.has(name))) continue; // already in the library: the file stays, untouched
+      if (name) {
+        s.offers[name] = { chunks: 1, size: blob.size, sha: b.fileSha, fileName, offeredAt: Date.now(), path: entry.path };
+        s.davUploads[name] = `${b.fileName}|${b.fileSize}|${b.fileSha}`;
+      }
+      emit("library");
+    } catch (e) { console.warn("Folio Sync: couldn't add", fileName, "from the WebDAV folder", e); }
+  }
+  s.davSeen = seen;
+  saveState(s);
+}
+
+// ---------- Picked covers ("folio-cover:<id>") ----------
+
+async function getPicture(id, code) {
+  if (dav) return dav.get(`Covers/${davName(id)}.jpg`);
+  const r = await request(STORE + await slot(`${code}|cover|${id}`), { direct: true, timeout: 60 });
+  if (!r.ok) return null;
+  return new Blob([await openData(await r.text(), code)], { type: "image/jpeg" });
+}
+
+async function takePictures(code) {
+  for (const b of library.books) {
+    const m = /^folio-cover:(.+)$/.exec(b.syncedCover || "");
+    if (!m || b.syncedCoverTaken === b.syncedCover) continue;
+    try {
+      const blob = await getPicture(m[1], code);
+      if (!blob || !blob.size) continue;
+      await db.put("covers", b.id, blob);
+      b.hasCover = true; b.coverURL = null; b.syncedCoverTaken = b.syncedCover;
+      const { forgetCover } = await import("./library.js");
+      forgetCover(b.id);
+      await save(b, { touch: false });
+      emit("library");
+    } catch (e) { console.warn("Folio Sync: cover", b.title, e); }
+  }
 }
 
 
@@ -380,7 +549,13 @@ async function takeOffered(code) {
 
 async function fetchOffered(name, f, code) {
   const parts = [];
-  for (let i = 0; i < f.chunks; i++) {
+  if (f.path) {
+    const d = dav || configuredDAV();
+    const file = d && await d.get(f.path);
+    if (!file) throw new Error("The book's file isn't on the WebDAV server");
+    parts.push(file);
+  }
+  for (let i = 0; !f.path && i < f.chunks; i++) {
     const r = await request(STORE + await slot(`${code}|file|${name}|${i}`), { direct: true, timeout: 60 });
     parts.push(await openData(await r.text(), code));
     emit("sync-file", { name, got: i + 1, of: f.chunks });

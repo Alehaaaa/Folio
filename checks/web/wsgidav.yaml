@@ -1,0 +1,20 @@
+host: 127.0.0.1
+port: 8098
+provider_mapping:
+  "/dav": /tmp/davroot
+http_authenticator:
+  domain_controller: null
+  accept_basic: true
+  accept_digest: false
+  default_to_digest: false
+simple_dc:
+  user_mapping:
+    "*":
+      "ale":
+        password: "secret"
+cors:
+  allow_origin: "*"
+  allow_headers: ["Authorization", "Content-Type", "Depth", "If-None-Match", "Destination", "Overwrite"]
+  allow_methods: ["GET", "PUT", "DELETE", "MKCOL", "PROPFIND", "OPTIONS", "HEAD"]
+  expose_headers: ["ETag"]
+verbose: 1

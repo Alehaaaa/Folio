@@ -8,7 +8,7 @@ import { openReader, THEMES } from "./reader.js";
 import * as catalog from "./catalog.js";
 import { queue, enqueue, enqueuePicked, cancel, retry, dismiss, clearFinished, findCopies, preferred } from "./downloads.js";
 import { extStore, ordered, isEnabled, setEnabled, configFor, setConfig, move, checkForUpdates, installFromURL, removeExtension, invoke } from "./extensions.js";
-import { sync, syncNow, displayCode, normalizedCode, want, wanted, values } from "./sync.js";
+import { sync, syncNow, displayCode, normalizedCode, want, wanted, values, useWebDAV, useFolioStore } from "./sync.js";
 import { proxyList, DEFAULT_PROXIES } from "./net.js";
 import { go, importFiles } from "./app.js";
 import { hc, hasToken, loadShelves, pushStatus, pushRating, trending as hcTrending, signOut } from "./hardcover.js";
@@ -545,25 +545,37 @@ const VERSION = "1.0";
 
 function syncSettings(page) {
   const draw = () => {
-    const code = sync.code;
+    const code = sync.code, onDAV = sync.backend === "webdav", davHost = (() => { try { return new URL(sync.dav.address).host; } catch { return "Not set"; } })();
     page.innerHTML = `<button class="back" onclick="location.hash='#/settings'">${icon.back} Settings</button>` + header("Folio Sync") + `
       <div class="group"><div class="row"><span class="label">Sync this browser</span>${toggleHTML(sync.enabled, "data-on")}</div></div>
-      <p class="group-foot">Your library, reading progress, statuses, the nook, the reader's look and your extensions stay in step with Folio on your iPhone and Mac, through the same encrypted document. Book files come over when you open them.</p>
-      <div class="group-title">Sync code</div>
-      <div class="group">
+      <p class="group-foot">Your library, reading progress, statuses, the nook, the reader's look and your extensions stay in step with Folio on your iPhone and Mac. Book files come over when you open them.</p>
+      <div class="group-title">Sync through</div>
+      <div class="segmented" style="margin:0 0 10px"><button data-b="folio" class="${onDAV ? "" : "active"}">Folio</button><button data-b="webdav" class="${onDAV ? "active" : ""}">WebDAV</button></div>
+      ${onDAV ? `<div class="group">
+        <button class="row" data-dav><span class="label">Server</span><span class="value">${esc(davHost)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button>
+      </div>
+      <p class="group-foot">Devices meet in a Folio folder on your server: library.json, and every book's file in Folio/Books, so any device can take it at any time. EPUBs you drop into that folder join your library. Use the same server on every device.</p>`
+      : `<div class="group">
         <button class="row" data-copy><span class="label serif" style="font-size:20px;letter-spacing:1px">${esc(displayCode(code))}</span><span class="value">Copy</span></button>
         <button class="row" data-pair><span class="label" style="color:var(--olive)">Pair with Another Device…</span></button>
       </div>
-      <p class="group-foot">In Folio on your iPhone: Settings › Sync › Your Devices. Use the same code on every device. Anyone with the code can read your library, so keep it to yourself.</p>
+      <p class="group-foot">In Folio on your iPhone: Settings › Sync › Your Devices. Use the same code on every device. Anyone with the code can read your library, so keep it to yourself.</p>`}
       ${sync.enabled ? `<div class="group-title">Status</div><div class="group">
         <button class="row" data-now><span class="label">${sync.syncing ? '<span class="spinner"></span> Syncing…' : sync.lastError ? "Couldn't sync" : "Last synced"}</span><span class="value">${sync.lastError ? esc(sync.lastError) : timeAgo(sync.lastSync)}</span></button>
         ${sync.peers.map((p) => `<div class="row"><span class="label">${esc(p.name)} <span class="muted small">${esc(p.platform)}</span></span><span class="value">${timeAgo(p.savedAt)}</span></div>`).join("")}
         ${sync.remote.size ? `<a class="row" href="#/library"><span class="label">On your other devices only</span><span class="value">${sync.remote.size} books</span></a>` : ""}
       </div>` : ""}`;
-    page.querySelector("[data-on]").onchange = (e) => { sync.enabled = e.target.checked; draw(); };
-    page.querySelector("[data-copy]").onclick = () => { navigator.clipboard?.writeText(code); toast("Sync code copied"); };
+    page.querySelector("[data-on]").onchange = (e) => {
+      if (e.target.checked && onDAV && !sync.dav.address) { e.target.checked = false; return davSheet(); }
+      sync.enabled = e.target.checked; draw();
+    };
+    page.querySelectorAll("[data-b]").forEach((b) => b.onclick = () => {
+      if (b.dataset.b === "folio") { useFolioStore(); draw(); } else davSheet();
+    });
+    page.querySelector("[data-dav]")?.addEventListener("click", davSheet);
+    page.querySelector("[data-copy]")?.addEventListener("click", () => { navigator.clipboard?.writeText(code); toast("Sync code copied"); });
     page.querySelector("[data-now]")?.addEventListener("click", () => syncNow());
-    page.querySelector("[data-pair]").onclick = () => {
+    page.querySelector("[data-pair]")?.addEventListener("click", () => {
       const s = sheet("Pair with Another Device", `<p class="muted">Type the sync code shown on your other device.</p>
         <div class="group"><label class="row"><input type="text" style="text-align:left;color:var(--ink);font-size:18px;letter-spacing:1px" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off"></label></div>
         <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn">Use This Code</button></div>`);
@@ -572,10 +584,34 @@ function syncSettings(page) {
         if (!c) return toast("That doesn't look like a sync code.");
         sync.code = c; sync.enabled = true; s.close(); draw(); toast("Paired. Syncing…");
       };
+    });
+  };
+  const davSheet = () => {
+    const c = sync.dav;
+    const field = (name, label, value, type = "text", ph = "") => `<label class="row"><span class="label">${label}</span><input name="${name}" type="${type}" value="${esc(value || "")}" placeholder="${esc(ph)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
+    const s = sheet("WebDAV Server", `<div class="group">
+        ${field("address", "Address", c.address, "url", "https://dav.example.com/remote.php/dav/files/you/")}
+        ${field("user", "User", c.user)}
+        ${field("password", "Password", "", "password", c.password ? "Saved password" : "Password")}
+      </div>
+      <p class="group-foot">Nextcloud, ownCloud, a NAS, Koofr, pCloud… Folio makes a Folio folder there. The password stays in this browser. A browser can only reach a server that allows this site (CORS), so some services work in the app but not here.</p>
+      <p class="small" data-err style="color:var(--red, #b3261e)"></p>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn" data-go>Connect</button></div>`);
+    const go = s.body.querySelector("[data-go]");
+    go.onclick = async () => {
+      const v = (n) => s.body.querySelector(`[name=${n}]`).value.trim();
+      go.disabled = true; go.textContent = "Connecting…";
+      try {
+        await useWebDAV(v("address"), v("user"), s.body.querySelector("[name=password]").value || c.password);
+        s.close(); draw(); toast("Syncing through WebDAV");
+      } catch (e) {
+        s.body.querySelector("[data-err]").textContent = String(e.message || e);
+        go.disabled = false; go.textContent = "Connect";
+      }
     };
   };
   draw();
-  live(page, ["sync"], draw);
+  live(page, ["sync"], () => { if (!page.contains(document.activeElement) || document.activeElement.tagName !== "INPUT") draw(); });
 }
 
 function extensionSettings(page) {
