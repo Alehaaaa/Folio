@@ -1,21 +1,18 @@
 // pCloud through its own API (api.pcloud.com / eapi.pcloud.com), which lets
 // web pages connect (CORS), unlike pCloud's WebDAV. It reads and writes the
 // very same Folio folder the app uses over pCloud WebDAV: Folio/library.json,
-// Folio/Books, Folio/Covers. No relay: the password goes only to pCloud, as a
-// salted digest, and only the sign-in token pCloud returns is kept here.
+// Folio/Books, Folio/Covers. No relay: the password goes only to pCloud,
+// over HTTPS, and only the sign-in token pCloud returns is kept here.
 
 import { DAVError } from "./webdav.js";
 import { request } from "./net.js";
 
 const ROOT = "Folio";
 const HOSTS = ["eapi.pcloud.com", "api.pcloud.com"]; // Europe, United States
-const enc = new TextEncoder();
-const sha1 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", enc.encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // Only simple requests (GET, or POST with a multipart file), so pCloud's CORS
 // answer covers them. Parameters go in the query string: pCloud doesn't read
-// them from a form body ("Log in required"). The password never does: only
-// its one-time salted digest, then pCloud's sign-in token.
+// them from a urlencoded body ("Log in required").
 async function call(host, method, params = {}, body) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]));
   let r;
@@ -36,13 +33,18 @@ class PCloudError extends DAVError {
   }
 }
 
-/** Signs in and returns { auth, host, email }; the password isn't kept. */
+/** Signs in and returns { auth, host, email }; the password isn't kept.
+ * pCloud no longer accepts its digest sign-in (always "Log in required"), so
+ * the password goes to pCloud itself over HTTPS, as its docs allow, first in a
+ * form body and, if pCloud doesn't read that, in the request. */
 export async function signIn(email, password) {
   let last = null;
   for (const host of HOSTS) {
-    const { digest } = await call(host, "getdigest");
-    const passworddigest = await sha1(password + (await sha1(email.toLowerCase())) + digest);
-    const j = await call(host, "userinfo", { getauth: 1, logout: 1, username: email, digest, passworddigest, device: "Folio Web" });
+    const fields = { getauth: 1, logout: 1, username: email, password, device: "Folio Web" };
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
+    let j = await call(host, "userinfo", {}, form);
+    if (j.result === 1000) j = await call(host, "userinfo", fields);
     if (j.result === 0 && j.auth) return { auth: j.auth, host, email: j.email || email };
     last = j;
     // 2000 on one location can mean the account lives on the other one.
@@ -50,6 +52,7 @@ export async function signIn(email, password) {
   }
   if (last?.result === 2000) throw new DAVError(401, "pCloud refused that email or password");
   if (last?.result === 2297) throw new DAVError(401, "Your pCloud account uses two-factor sign-in, which this page can't do yet");
+  if (last?.result === 4000) throw new DAVError(429, "pCloud saw too many sign-in attempts. Wait a few minutes and try again");
   throw new PCloudError(last || { result: -1 });
 }
 

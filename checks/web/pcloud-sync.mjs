@@ -20,8 +20,17 @@ async function api(route) {
   calls.push(method);
   const json = (o) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(o) });
   if (method === "getdigest") { const d = crypto.randomBytes(8).toString("hex"); digests.add(d); return json({ result: 0, digest: d }); }
+  if (method === "userinfo" && ct.startsWith("multipart/form-data")) {
+    // Fields of a multipart body count too.
+    const boundary = ct.split("boundary=")[1];
+    for (const part of req.postDataBuffer().toString("utf8").split("--" + boundary)) {
+      const m = /name="([^"]+)"\r\n\r\n([\s\S]*)\r\n$/.exec(part);
+      if (m) params[m[1]] = m[2];
+    }
+  }
   if (method === "userinfo" && params.getauth) {
-    const ok = digests.has(params.digest) && params.passworddigest === sha1("secret" + sha1(params.username.toLowerCase()) + params.digest);
+    if (params.passworddigest) return json({ result: 1000, error: "Log in required." }); // as the real pCloud does now
+    const ok = params.password === "secret";
     if (!ok) return json({ result: 2000, error: "Log in failed." });
     if (u.host !== "eapi.pcloud.com") return json({ result: 2321, error: "This user is on another location." });
     const t = crypto.randomBytes(8).toString("hex"); tokens.add(t); return json({ result: 0, auth: t, email: params.username });

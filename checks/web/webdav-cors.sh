@@ -49,6 +49,7 @@ done
 echo "Plain password variants (made-up account):"
 for host in eapi.pcloud.com; do
   echo "userinfo password: $(curl -s -m 15 "https://$host/userinfo?getauth=1&logout=1&username=nobody%40example.com&password=wrongpass1" | tr -d '\n\t')"
+  echo "userinfo multipart password: $(curl -s -m 15 -F getauth=1 -F logout=1 -F username=nobody@example.com -F password=wrongpass1 "https://$host/userinfo" | tr -d '\n\t')"
   echo "login password: $(curl -s -m 15 "https://$host/login?getauth=1&username=nobody%40example.com&password=wrongpass1" | tr -d '\n\t')"
   d=$(curl -s -m 15 "https://$host/getdigest" | python3 -c "import json,sys;print(json.load(sys.stdin)['digest'])")
   pd=$(python3 -c "import hashlib;s=lambda x:hashlib.sha1(x.encode()).hexdigest();print(s('wrongpass1'+s('nobody@example.com')+'$d'))")
