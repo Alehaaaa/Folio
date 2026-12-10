@@ -56,7 +56,9 @@ export async function request(url, opts = {}) {
       return r;
     } catch (e) {
       tried.push("direct: " + shortError(e));
-      if (opts.direct || isDirect(host)) throw new NetError(`${host}: ${shortError(e)}`);
+      // A host that answers browsers can still redirect a file to one that doesn't
+      // (archive.org/download → ia800….us.archive.org), so the proxies get a turn.
+      if (opts.direct || init.method !== "GET") throw new NetError(`${host}: ${shortError(e)}`);
     }
   }
   // Proxies carry plain GETs; a POST goes only if the proxy passes it on.
