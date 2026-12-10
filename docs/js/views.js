@@ -465,7 +465,7 @@ export async function settings(page, [section]) {
       <div class="group-title">Appearance</div>
       <div class="group"><label class="row"><span class="label">App theme</span><select data-ap>${["system", "light", "dark"].map((a) => `<option value="${a}" ${ap === a ? "selected" : ""}>${a === "system" ? "Automatic" : a[0].toUpperCase() + a.slice(1)}</option>`).join("")}</select></label>
         <label class="row"><span class="label">Nook shelves</span><select data-shelves>${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option ${prefs.get("nook.maxShelves", 2) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-        <label class="row"><span class="label">Daily reading goal (minutes)</span><input type="number" min="1" max="600" data-goal value="${prefs.get("goals.dailyMinutes", 20)}"></label></div>
+        <label class="row"><span class="label">Daily goal (min)</span><input type="number" min="1" max="600" data-goal value="${prefs.get("goals.dailyMinutes", 20)}"></label></div>
       ${Object.keys(nookHidden()).length ? `<div class="group-title">Hidden from the nook</div><div class="group">${Object.entries(nookHidden()).map(([k, t]) => `<div class="row"><span class="label">${esc(t)}</span><button class="btn ghost" data-unhide="${esc(k)}">Show</button></div>`).join("")}</div>` : ""}
       <div class="group-title">Reading</div>
       <div class="group"><label class="row"><span class="label">Book language</span><input type="text" data-lang placeholder="Any (e.g. en, es)" value="${esc(prefs.get("bookLanguage", ""))}"></label></div>
