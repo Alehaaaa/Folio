@@ -128,7 +128,11 @@ struct FolioMobileListCard: View {
                     }
                     .frame(width: coverW, height: coverH)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .shadow(color: .black.opacity(0.18), radius: 4, x: 1, y: 2)
+                    .background {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(FolioTheme.line)
+                            .shadow(color: .black.opacity(0.18), radius: 4, x: 1, y: 2)
+                    }
                     .rotationEffect(.degrees(Double(index - 1) * 7))
                     .offset(x: CGFloat(index - 1) * min(coverW * 0.72, (w - coverW) / 2))
                 }

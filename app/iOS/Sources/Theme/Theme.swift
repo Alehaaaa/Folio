@@ -194,13 +194,18 @@ extension View {
 
     /// A cream card with a hairline border and a soft, low shadow.
     func folioCard(cornerRadius: CGFloat = FolioTheme.cardRadius, fill: Color = FolioTheme.surface) -> some View {
+        // The shadow is the card shape's own, not the card's contents': a shadow of
+        // everything on the card is rendered off screen on every frame of a scroll.
         self
-            .background(fill, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(fill)
+                    .shadow(color: Color(red: 0.14, green: 0.2, blue: 0.13).opacity(0.06), radius: 14, y: 6)
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(FolioTheme.line.opacity(0.75), lineWidth: 0.8)
             }
-            .shadow(color: Color(red: 0.14, green: 0.2, blue: 0.13).opacity(0.06), radius: 14, y: 6)
     }
 
     /// Cream-tinted row background for List and Form rows.

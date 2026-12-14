@@ -18,11 +18,13 @@ struct FolioMobileRemoteBookTile: View {
     }
 
     /// The book with the reader's own edits; navigation keeps the Hardcover record.
-    private var book: HCBook { overrides.apply(original) }
+    private var shown: HCBook { overrides.apply(original) }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // Worked out once per drawing: the title, author and cover below all come from it.
+        let book = shown
         NavigationLink(value: original) {
             VStack(alignment: .leading, spacing: 7) {
                 GeometryReader { geometry in

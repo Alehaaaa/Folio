@@ -49,12 +49,19 @@ final class FolioBookOverrides {
 
     private static let shownKey = "folio.book.shownEditions"
 
-    private(set) var items: [Int: FolioBookOverride] = [:]
+    private(set) var items: [Int: FolioBookOverride] = [:] { didSet { forget() } }
     /// The edition each book page last showed, so every list shows that same one.
-    private(set) var shown: [Int: FolioShownEdition] = [:]
+    private(set) var shown: [Int: FolioShownEdition] = [:] { didSet { forget() } }
     private static let editionTitlesKey = "folio.book.editionTitles.v2"
     /// Real edition titles of books in the reading language (see `bestTitle`).
-    private var editionTitles: [String: [Int: FolioEditionTitles]] = [:]
+    private var editionTitles: [String: [Int: FolioEditionTitles]] = [:] { didSet { forget() } }
+    /// `apply`'s answers since the library, the downloads or these edits last
+    /// changed. Every cover tile asks while it draws, and working one out
+    /// matches titles across the whole library and checks the disk.
+    @ObservationIgnored private var applied: [HCBook: HCBook] = [:]
+    /// The same for `libraryCopy` (rows filter out books you own while they draw).
+    @ObservationIgnored private var copies: [HCBook: LocalBook?] = [:]
+    @ObservationIgnored private var watchingSources = false
     @ObservationIgnored private var pendingTitleIDs: [String: Set<Int>] = [:]
     @ObservationIgnored private var inFlightTitleIDs: [String: Set<Int>] = [:]
     @ObservationIgnored private var retryTitlesAfter: [String: [Int: Date]] = [:]
@@ -97,7 +104,7 @@ final class FolioBookOverrides {
     }
 
     func downloadedTitle(_ book: LocalBook) -> String {
-        let hint = DownloadQueue.shared.jobs.first {
+        let hint = DownloadQueue.shared.imports.first {
             $0.importedBookID == book.id && $0.editionTitle != nil
         }?.editionTitle
         var candidates = hint.map { [$0] } ?? []
@@ -175,22 +182,31 @@ final class FolioBookOverrides {
     /// "Juramentada / Oathbringer", even when the file is linked to Hardcover's
     /// separate record of the translation.
     func libraryCopy(of book: HCBook) -> LocalBook? {
+        touchSources()
+        if let hit = copies[book] { return hit }
+        let copy = findLibraryCopy(of: book)
+        if copies.count > 2_000 { copies.removeAll() }
+        copies[book] = .some(copy)
+        return copy
+    }
+
+    private func findLibraryCopy(of book: HCBook) -> LocalBook? {
         let library = LibraryStore.shared
         if book.id > 0 {
             if let linked = library.books.first(where: { $0.hardcoverBookID == book.id }) { return linked }
-            if let job = DownloadQueue.shared.jobs.first(where: {
-                $0.stage == .completed && $0.hardcoverBookID == book.id && $0.importedBookID != nil
-            }), let copy = job.importedBookID.flatMap({ library.book($0) }) { return copy }
+            if let job = DownloadQueue.shared.imports.first(where: {
+                $0.completed && $0.hardcoverBookID == book.id
+            }), let copy = library.book(job.importedBookID) { return copy }
         }
         let titles = knownTitles(of: book)
         if let copy = library.ownedCopy(titles: titles, author: book.authors) { return copy }
         // A finished download whose file came with another title ("Crónicas
         // marcianas" for "The Martian Chronicles").
-        let jobs = DownloadQueue.shared.jobs.filter { $0.stage == .completed && $0.importedBookID != nil }
+        let jobs = DownloadQueue.shared.imports.filter(\.completed)
         guard !jobs.isEmpty else { return nil }
         for job in jobs where LibraryMatch.same(titles: [job.title] + (job.editionTitle.map { [$0] } ?? []),
                                                 author: job.author, as: titles, by: book.authors) {
-            if let copy = job.importedBookID.flatMap({ library.book($0) }) { return copy }
+            if let copy = library.book(job.importedBookID) { return copy }
         }
         return nil
     }
@@ -258,6 +274,45 @@ final class FolioBookOverrides {
     /// your own edits on top. Ratings and other work-wide numbers stay the
     /// work's. Like a bookstore app, the edition you own is the one you see.
     func apply(_ book: HCBook) -> HCBook {
+        touchSources()
+        if let hit = applied[book] { return hit }
+        let out = resolve(book)
+        if applied.count > 2_000 { applied.removeAll() }
+        applied[book] = out
+        return out
+    }
+
+    /// The calling view still depends on everything a remembered answer came from.
+    private func touchSources() {
+        _ = items
+        _ = shown
+        _ = editionTitles
+        _ = LibraryStore.shared.data
+        _ = DownloadQueue.shared.imports
+        watchSources()
+    }
+
+    /// Forgets the remembered answers when the library or the finished downloads change.
+    private func watchSources() {
+        guard !watchingSources else { return }
+        watchingSources = true
+        withObservationTracking {
+            _ = LibraryStore.shared.data
+            _ = DownloadQueue.shared.imports
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.forget()
+                self?.watchingSources = false
+            }
+        }
+    }
+
+    private func forget() {
+        applied.removeAll()
+        copies.removeAll()
+    }
+
+    private func resolve(_ book: HCBook) -> HCBook {
         var out = book
         let library = LibraryStore.shared
         let owned = libraryCopy(of: book)

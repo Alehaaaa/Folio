@@ -189,7 +189,13 @@ struct FolioMobileBookshelf: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(.black.opacity(0.08), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.10), radius: 16, y: 8)
+        // Cast by the frame's plain shape: a shadow of the whole bookcase (every
+        // spine in it) was rendered off screen again on each frame of a scroll.
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(FolioTheme.wood)
+                .shadow(color: .black.opacity(0.10), radius: 16, y: 8)
+        }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             bounds = size
             guard size.width != width || !measured else { return }

@@ -19,7 +19,13 @@ struct FolioMobileBookTile: View {
             FolioMobileCover(book: book)
                 .aspectRatio(0.7, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .shadow(color: .black.opacity(0.14), radius: 6, x: 1, y: 4)
+                // Cast by a plain shape behind the cover, so scrolling doesn't
+                // render each cover's shadow off screen again on every frame.
+                .background {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(FolioTheme.sage)
+                        .shadow(color: .black.opacity(0.14), radius: 6, x: 1, y: 4)
+                }
                 .overlay(alignment: .topTrailing) {
                     if finished {
                         Image(systemName: "checkmark")

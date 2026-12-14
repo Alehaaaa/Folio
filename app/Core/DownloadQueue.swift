@@ -238,7 +238,37 @@ final class DownloadQueue {
         return nil
     }
 
-    private(set) var jobs: [DownloadJob] = []
+    private(set) var jobs: [DownloadJob] = [] {
+        didSet {
+            let now = jobs.compactMap(ImportedJob.init)
+            if now != imports { imports = now }
+        }
+    }
+
+    /// A job that brought a book into the library, without its live progress.
+    struct ImportedJob: Equatable {
+        let title: String
+        let author: String
+        let editionTitle: String?
+        let hardcoverBookID: Int?
+        let importedBookID: UUID
+        let completed: Bool
+
+        init?(_ job: DownloadJob) {
+            guard let id = job.importedBookID else { return nil }
+            title = job.title
+            author = job.author
+            editionTitle = job.editionTitle
+            hardcoverBookID = job.hardcoverBookID
+            importedBookID = id
+            completed = job.stage == .completed
+        }
+    }
+
+    /// The jobs that imported a book. Views that only match books against
+    /// downloads read this, so they don't redraw with every downloaded chunk
+    /// (Home and every cover row did, stuttering while a book downloaded).
+    private(set) var imports: [ImportedJob] = []
     /// Each job owns its cancellation token and source session. A cancelled
     /// book must not interrupt another book or consume its source state.
     private var activeTasks: [UUID: Task<Void, Never>] = [:]
@@ -288,6 +318,8 @@ final class DownloadQueue {
                 return recovered
             }
         }
+        // didSet doesn't run for assignments made here.
+        imports = jobs.compactMap(ImportedJob.init)
         persist()
         // Launch resumes unfinished queue entries even if Downloading is not
         // selected or the user immediately navigates to another section.
