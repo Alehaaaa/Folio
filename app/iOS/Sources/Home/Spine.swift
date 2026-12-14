@@ -63,7 +63,13 @@ struct FolioMobileSpine: View {
                     .offset(x: -max(4, width * 0.16), y: -3)
             }
         }
-        .shadow(color: .black.opacity(0.18), radius: 2, x: 1, y: 1)
+        // The shadow comes from the plain shape behind the spine, not from the
+        // drawing on it: a shadow of the whole spine (cover strip, text, gradient)
+        // is rendered off screen again on every frame the page scrolls.
+        .background {
+            shape.fill(palette.baseColor)
+                .shadow(color: .black.opacity(0.18), radius: 2, x: 1, y: 1)
+        }
         .contentShape(Rectangle())
     }
 
@@ -104,7 +110,8 @@ struct FolioMobileSpine: View {
             .frame(height: bottom, alignment: .bottom)
         }
         .foregroundStyle(ink)
-        .shadow(color: art ? (palette.lightText ? Color.black : Color.white).opacity(0.45) : .clear, radius: 1.2)
+        // A halo keeps the title readable over cover art; plain spines need none.
+        .modifier(FolioSpineTitleHalo(color: art ? (palette.lightText ? Color.black : Color.white).opacity(0.45) : nil))
     }
 
     @ViewBuilder
@@ -244,6 +251,19 @@ struct FolioRibbon: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
         return path
+    }
+}
+
+/// A soft halo behind a spine's lettering, only where it is drawn over cover art.
+private struct FolioSpineTitleHalo: ViewModifier {
+    let color: Color?
+
+    func body(content: Content) -> some View {
+        if let color {
+            content.shadow(color: color, radius: 1.2)
+        } else {
+            content
+        }
     }
 }
 

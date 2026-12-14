@@ -212,7 +212,11 @@ struct FolioPiledBook: View {
         }
         .frame(width: length, height: thickness)
         .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 0.6, y: 0.6)
+        .background {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(palette.baseColor)
+                .shadow(color: .black.opacity(0.18), radius: 0.6, y: 0.6)
+        }
         .offset(x: nudge)
         .accessibilityHidden(true)
     }

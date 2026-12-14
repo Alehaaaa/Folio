@@ -123,14 +123,10 @@ struct FolioMobileListCard: View {
             ZStack {
                 ForEach(Array(Array(list.covers.prefix(3).enumerated()).reversed()), id: \.offset) { pair in
                     let index = pair.offset
-                    FolioCachedImage(url: pair.element) {
-                        Rectangle().fill(FolioTheme.line.opacity(0.6))
-                    }
-                    .frame(width: coverW, height: coverH)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .shadow(color: .black.opacity(0.18), radius: 4, x: 1, y: 2)
-                    .rotationEffect(.degrees(Double(index - 1) * 7))
-                    .offset(x: CGFloat(index - 1) * min(coverW * 0.72, (w - coverW) / 2))
+                    let shift: CGFloat = CGFloat(index - 1) * min(coverW * 0.72, (w - coverW) / 2)
+                    cover(pair.element, width: coverW, height: coverH)
+                        .rotationEffect(.degrees(Double(index - 1) * 7))
+                        .offset(x: shift)
                 }
                 if list.covers.isEmpty {
                     Image(systemName: "list.bullet.rectangle")
@@ -143,6 +139,20 @@ struct FolioMobileListCard: View {
         .aspectRatio(1.45, contentMode: .fit)
         .background(FolioTheme.sage, in: RoundedRectangle(cornerRadius: FolioTheme.tileRadius, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: FolioTheme.tileRadius, style: .continuous))
+    }
+
+    /// One cover of the stack, its shadow cast by a plain shape behind it.
+    private func cover(_ url: URL?, width: CGFloat, height: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        return FolioCachedImage(url: url) {
+            Rectangle().fill(FolioTheme.line.opacity(0.6))
+        }
+        .frame(width: width, height: height)
+        .clipShape(shape)
+        .background {
+            shape.fill(FolioTheme.line)
+                .shadow(color: .black.opacity(0.18), radius: 4, x: 1, y: 2)
+        }
     }
 }
 
