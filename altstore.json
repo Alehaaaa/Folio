@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.165",
+          "buildVersion": "166",
+          "date": "2026-12-14",
+          "localizedDescription": "Fix stale Discover results and More navigation on iOS (1.0.165)",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.165-166/Folio-1.0.165-166.ipa",
+          "size": 12715921,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.164",
           "buildVersion": "165",
           "date": "2026-12-14",
