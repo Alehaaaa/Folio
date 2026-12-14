@@ -173,6 +173,7 @@ final class FolioMobileNavigation {
         didSet {
             navigationRootID = UUID()
             morePath = NavigationPath()
+            pendingMoreRoute = nil
         }
     }
     var navigationRootID = UUID()
@@ -188,6 +189,8 @@ final class FolioMobileNavigation {
     var tabLayout: FolioMobileTabLayout = .compact
     /// The last page opened under More, so it can move to its own tab on resize.
     var moreRoute: FolioMobileMoreRoute?
+    /// A More destination requested now but appended to the fresh stack next turn.
+    var pendingMoreRoute: FolioMobileMoreRoute?
     var shelfStatus: HCStatus = .reading
 
     func openShelf(_ status: HCStatus) {

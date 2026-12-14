@@ -11,10 +11,12 @@ import sys
 source = Path('app/iOS/Sources/App/FolioiOSApp.swift').read_text()
 start = source.index('@Observable\n@MainActor\nfinal class FolioMobileNavigation {')
 end = source.index('\n}', start) + 2
-def block(header):
-    i = source.index(header)
-    return source[i:source.index('\n}\n', i) + 3]
+def block(header, text=source):
+    i = text.index(header)
+    return text[i:text.index('\n}\n', i) + 3]
 shared = block('enum FolioMobileTabLayout: Equatable {') + '\n' + block('enum FolioMobileMoreRoute: Hashable, CaseIterable {')
+root = Path('app/iOS/Sources/App/RootView.swift').read_text()
+routes = block('extension FolioMobileNavigation {', root)
 Path(sys.argv[1]).write_text('''import SwiftUI
 import Observation
 
@@ -26,8 +28,10 @@ struct FolioMobileReading: Identifiable { let id: UUID }
 ''' + shared + '''
 ''' + source[start:end] + '''
 
+''' + routes + '''
+
 @main struct NavigationResetTest {
-    @MainActor static func main() {
+    @MainActor static func main() async {
         let nav = FolioMobileNavigation()
         let initial = nav.navigationRootID
         nav.selectedTab = .settings
@@ -69,7 +73,35 @@ struct FolioMobileReading: Identifiable { let id: UUID }
         precondition(FolioMobileTabLayout(width: 320, regular: false, phone: false) == .compact, "Slide Over")
         precondition(FolioMobileTabLayout(width: 0, regular: false, phone: true) == .full, "Unknown width")
         precondition(FolioMobileTabLayout(width: 744, regular: true, phone: false).moreRoutes.isEmpty, "iPad mini portrait shows every tab")
-        print("PASS sidebar switches, tab reselect and programmatic navigation discard stale submenus")
+        // These requests all happen in one main-actor turn, before the queued paths run.
+        let rapid = FolioMobileNavigation()
+        rapid.openSettings()
+        rapid.openDownloads()
+        precondition(rapid.pendingMoreRoute == .downloads, "Only the latest More intent should remain pending")
+
+        let switchAway = FolioMobileNavigation()
+        switchAway.openDownloads()
+        switchAway.selectedTab = .home
+        precondition(switchAway.pendingMoreRoute == nil, "Changing tabs must retire the pending More intent")
+
+        let resize = FolioMobileNavigation()
+        resize.openDownloads()
+        precondition(resize.morePath.isEmpty, "The More push is deferred")
+        resize.apply(.full)
+        precondition(resize.selectedTab == .downloads, "Resizing before the push must promote Downloads, not Settings")
+
+        // Give the queued main-actor tasks time to apply their generation guards.
+        try? await Task.sleep(for: .milliseconds(50))
+        precondition(rapid.selectedTab == .more && rapid.moreRoute == .downloads
+                     && rapid.morePath.count == 1 && rapid.pendingMoreRoute == nil,
+                     "Only Downloads should be pushed")
+        precondition(switchAway.selectedTab == .home && switchAway.morePath.isEmpty,
+                     "No stale More navigation may reappear after changing tabs")
+        precondition(resize.selectedTab == .downloads && resize.morePath.isEmpty
+                     && resize.pendingMoreRoute == nil,
+                     "A promoted destination must not leave a stale More path")
+
+        print("PASS sidebar switches, tab reselect, compact navigation and resize preserve the latest intent")
     }
 }
 ''')

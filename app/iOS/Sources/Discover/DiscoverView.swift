@@ -16,8 +16,8 @@ struct FolioMobileDiscoverView: View {
     @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 118
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isSearching: Bool { !searchText.isEmpty }
-    private var taskKey: String { "\(hardcover.isConnected)|\(searchText)" }
+    private var isSearching: Bool { hardcover.isConnected && !searchText.isEmpty }
+    private var taskKey: String { "\(hardcover.user?.id.description ?? "disconnected")|\(searchText)" }
 
     var body: some View {
         ScrollView {
@@ -67,15 +67,15 @@ struct FolioMobileDiscoverView: View {
             activeRequest = UUID()
             if !isSearching {
                 loading = false
+                completedSearch = nil
+                searchHits = []
+                error = nil
                 // Rows come from Open Library and need no account; your genres do.
                 if hardcover.isConnected {
                     await FolioReadBooks.shared.refresh(from: hardcover)
                     await feed.loadYourGenres(from: hardcover)
                 }
                 await feed.load()
-            } else if !hardcover.isConnected {
-                loading = false
-                error = nil
             } else {
                 loading = true
                 do {
@@ -131,7 +131,7 @@ struct FolioMobileDiscoverView: View {
 
     @ViewBuilder
     private var searchResults: some View {
-        if loading || completedSearch != searchText {
+        if loading || completedSearch != taskKey {
             ProgressView()
                 .frame(maxWidth: .infinity, minHeight: 120)
         } else if let error {
@@ -165,7 +165,8 @@ struct FolioMobileDiscoverView: View {
 
     @MainActor
     private func search(_ text: String) async {
-        guard hardcover.isConnected, !text.isEmpty else { return }
+        guard hardcover.isConnected, !text.isEmpty, text == searchText else { return }
+        let requestKey = taskKey
         let requestID = UUID()
         activeRequest = requestID
         loading = true
@@ -179,21 +180,22 @@ struct FolioMobileDiscoverView: View {
             // show at once; Open Library's join them when they arrive.
             let books = try await HCPriority.$foreground.withValue(true) {
                 try await hardcover.search(text) { merged in
-                    guard activeRequest == requestID, completedSearch == text else { return }
+                    guard activeRequest == requestID, taskKey == requestKey,
+                          completedSearch == requestKey else { return }
                     FolioLog.log("Search \"\(text)\": \(merged.count) results with Open Library and Google Books in \(took())", "search")
                     searchHits = FolioMobileDiscoverySections.unique(merged)
                 }
             }
             FolioLog.log("Search \"\(text)\": \(books.count) results in \(took()), memory \(FolioLog.footprintMB()) MB", "search")
-            guard !Task.isCancelled, activeRequest == requestID else { return }
+            guard !Task.isCancelled, activeRequest == requestID, taskKey == requestKey else { return }
             searchHits = FolioMobileDiscoverySections.unique(books)
-            completedSearch = text
+            completedSearch = requestKey
             error = nil
         } catch {
-            guard !Task.isCancelled, activeRequest == requestID else { return }
+            guard !Task.isCancelled, activeRequest == requestID, taskKey == requestKey else { return }
             FolioLog.log("Search \"\(text)\" failed: \(error.localizedDescription)", "search")
             searchHits = []
-            completedSearch = text
+            completedSearch = requestKey
             self.error = error.localizedDescription
         }
     }

@@ -288,7 +288,8 @@ extension FolioMobileNavigation {
                 showInMore(route)
             }
         case .more:
-            if let route = morePath.isEmpty ? nil : moreRoute, layout.hasTab(route) {
+            if let route = pendingMoreRoute ?? (morePath.isEmpty ? nil : moreRoute),
+               layout.hasTab(route) {
                 selectedTab = route.tab
             } else if layout.moreRoutes.isEmpty {
                 selectedTab = .settings
@@ -305,7 +306,15 @@ extension FolioMobileNavigation {
         selectedTab = .more
         morePath = NavigationPath()
         moreRoute = route
-        Task { @MainActor in self.morePath.append(route) }
+        pendingMoreRoute = route
+        let rootID = navigationRootID
+        Task { @MainActor in
+            // A newer tab selection or compact-width navigation wins.
+            guard self.navigationRootID == rootID, self.selectedTab == .more,
+                  self.pendingMoreRoute == route, !self.tabLayout.hasTab(route) else { return }
+            self.morePath.append(route)
+            self.pendingMoreRoute = nil
+        }
     }
 }
 
