@@ -6,6 +6,7 @@ import WidgetKit
 @MainActor
 enum FolioWidgetBridge {
     private static var hardcoverBooks: [HCStatus: [HCUserBook]] = [:]
+    private static var hardcoverShelfSession: UUID?
     private static var lastReload = Date.distantPast
     private static var refreshing = false
     private static var fetchingArtwork = false
@@ -15,6 +16,8 @@ enum FolioWidgetBridge {
 
     static func publish(_ store: LibraryStore, reload: Bool = false) {
         guard let destination = FolioWidgetStorage.snapshotURL else { return }
+        let hardcover = HardcoverClient.shared
+        let hardcoverBooks = hardcoverShelfSession == hardcover.session && hardcover.isConnected ? Self.hardcoverBooks : [:]
         let all = store.books
         var remoteArtwork: [String: URL] = [:]
         let localByBook = Dictionary(all.compactMap { item -> (String, LocalBook)? in
@@ -239,17 +242,19 @@ enum FolioWidgetBridge {
 
     /// Refresh only when the Hardcover identity or its revision changes; one API read for all shelves.
     static func refreshHardcover() async {
-        guard !refreshing else { return }
         let hc = HardcoverClient.shared
-        guard hc.isConnected else {
+        let session = hc.session
+        if hardcoverShelfSession != session || !hc.isConnected {
             hardcoverBooks = [:]
+            hardcoverShelfSession = session
             publish()
-            return
         }
+        guard hc.isConnected, !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
         do {
             let all = try await hc.allUserBooks()
+            guard hc.session == session, hc.isConnected, !Task.isCancelled else { return }
             hardcoverBooks = Dictionary(grouping: all.compactMap { ub -> (HCStatus, HCUserBook)? in
                 guard let status = ub.status else { return nil }
                 return (status, ub)

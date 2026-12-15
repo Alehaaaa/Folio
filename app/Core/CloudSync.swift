@@ -350,7 +350,12 @@ final class FolioCloudSync {
                     // Record the applied state with the other device's time,
                     // so it isn't taken for a new change here.
                     let r = Self.record(b, store)
-                    state.stamps[id] = .init(fingerprint: r.fingerprint, updatedAt: change.record?.updatedAt ?? state.stamps[id]?.updatedAt ?? CloudSyncMerge.wire(Date()))
+                    state.stamps[id] = .init(
+                        fingerprint: r.fingerprint,
+                        updatedAt: max(change.record?.updatedAt ?? .distantPast, state.stamps[id]?.updatedAt ?? .distantPast),
+                        fieldClocks: change.record?.fieldClocks ?? state.stamps[id]?.fieldClocks,
+                        fieldFingerprints: r.fieldFingerprints
+                    )
                 }
             }
             if !changes.isEmpty { store.save() }
@@ -383,13 +388,15 @@ final class FolioCloudSync {
                     guard let stamp = state.stamps[b.id] else { return nil }
                     var r = Self.record(b, store)
                     r.updatedAt = stamp.updatedAt
+                    r.fieldClocks = stamp.fieldClocks
                     r.file = fileIDs[b.id]
                     return r
                 }.sorted { $0.updatedAt > $1.updatedAt },
                 values: values.isEmpty ? nil : values,
                 removed: state.tombstones?.isEmpty == false ? state.tombstones : nil,
                 wants: state.wants?.isEmpty == false ? state.wants.map { $0.sorted() } : nil,
-                files: state.offers?.isEmpty == false ? state.offers : nil
+                files: state.offers?.isEmpty == false ? state.offers : nil,
+                readingMergeVersion: 2
             )
             // Push when this device's entry on the server differs: after a
             // change here, or when another device's write replaced it.
@@ -487,9 +494,17 @@ final class FolioCloudSync {
         guard let i = store.data.books.firstIndex(where: { $0.id == id }) else { return }
         if let r = change.record {
             var b = store.data.books[i]
+            let position = ReadingPosition(chapter: r.chapter, fraction: r.fraction, pdfPage: r.pdfPage)
+            if b.position != position || abs(b.progress - r.progress) > 0.000001 {
+                b.hardcoverProgressOwnerID = nil
+                b.syncedProgressPages = nil
+            }
             b.progress = r.progress
-            b.position = ReadingPosition(chapter: r.chapter, fraction: r.fraction, pdfPage: r.pdfPage)
-            b.status = ReadingStatus(rawValue: r.status) ?? b.status
+            b.position = position
+            if let status = ReadingStatus(rawValue: r.status), status != b.status {
+                b.status = status
+                b.statusChangedAt = r.fieldClocks?.status.at ?? r.updatedAt
+            }
             b.finishedAt = r.finishedAt
             b.collections = Set(r.collections.compactMap { collectionIDs[$0] })
             if let opened = r.lastOpenedAt, opened > (b.lastOpenedAt ?? .distantPast) { b.lastOpenedAt = opened }

@@ -139,14 +139,16 @@ enum FolioOpenLibrary {
     ].joined(separator: ",")
 
     /// Open Library's work number for a negative Folio id, and back.
-    static func workKey(_ id: Int) -> String? { id < 0 && id > FolioGoogleBooks.idBase ? "OL\(-id)W" : nil }
+    static func workKey(_ id: Int) -> String? { FolioCatalogWorkID(legacyID: id)?.openLibraryKey }
     static func id(workKey key: String) -> Int? {
         let bare = key.replacingOccurrences(of: "/works/", with: "")
         guard bare.hasPrefix("OL"), bare.hasSuffix("W") else { return nil }
-        return Int(bare.dropFirst(2).dropLast()).map { -$0 }
+        guard let value = Int(bare.dropFirst(2).dropLast()), value > 0,
+              value < -FolioCatalogWorkID.googleLegacyBase else { return nil }
+        return -value
     }
 
-    static func isOpenLibrary(_ book: HCBook) -> Bool { book.id < 0 && book.id > FolioGoogleBooks.idBase }
+    static func isOpenLibrary(_ book: HCBook) -> Bool { workKey(book.id) != nil }
 
     static func coverURL(_ id: Int?, size: String = "L") -> URL? {
         guard let id, id > 0 else { return nil }

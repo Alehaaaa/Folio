@@ -241,12 +241,24 @@ final class FolioMobileHomeShelves {
     var wantToRead: [HCUserBook] = []
     var loading = false
     var error: String?
+    private var loadedSession: UUID?
+    private var requestID = UUID()
 
     func load(from hardcover: HardcoverClient) async {
+        let id = UUID()
+        requestID = id
+        let session = hardcover.session
+        if loadedSession != session {
+            loadedSession = session
+            reading = []
+            wantToRead = []
+            error = nil
+        }
         guard hardcover.isConnected else {
             reading = []
             wantToRead = []
             error = nil
+            loading = false
             return
         }
         let userID = hardcover.user?.id ?? -1
@@ -256,11 +268,12 @@ final class FolioMobileHomeShelves {
             wantToRead = cached.wantToRead
         }
         loading = true
-        defer { loading = false }
+        defer { if requestID == id { loading = false } }
         do {
             async let current = hardcover.shelf(.reading)
             async let wanted = hardcover.shelf(.wantToRead)
             let (r, w) = try await (current, wanted)
+            guard !Task.isCancelled, requestID == id, hardcover.session == session else { return }
             reading = r
             wantToRead = w
             error = nil
@@ -273,7 +286,7 @@ final class FolioMobileHomeShelves {
         } catch let urlError as URLError where urlError.code == .cancelled {
             return
         } catch {
-            self.error = error.localizedDescription
+            if requestID == id, hardcover.session == session { self.error = error.localizedDescription }
         }
     }
 }

@@ -20,5 +20,5 @@ actor FolioOpenData {
 ''')
 PY
 swiftc -swift-version 5 -parse-as-library "$scratch/Models.swift" app/Core/BookAutoMatch.swift app/Core/EditionTitle.swift \
-    app/Core/GoogleBooks.swift app/Core/SearchRank.swift checks/test-search-edge-cases.swift -o "$scratch/test"
+    app/Core/GoogleBooks.swift app/Core/CatalogWorkID.swift app/Core/SearchRank.swift checks/test-search-edge-cases.swift -o "$scratch/test"
 "$scratch/test"

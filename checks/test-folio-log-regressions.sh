@@ -20,7 +20,7 @@ assert "HTTP 200 can still be an error page" in dav
 assert "await self.syncNow(automatic: true)" in sync
 assert "if queueIfBusy { followUp = true }" in sync
 assert "if !unavailable.isEmpty, !inaccessible" in queue
-assert "BookLanguage.matches(package.language, expected: language) == true" in queue
+assert "BookLanguage.matches(declaredLanguage, expected: language) == true" in queue
 retry = sync.split("struct CloudSyncRetry {", 1)[1].split("// MARK: - Engine", 1)[0]
 sources = queue.split("    nonisolated static func unavailableCatalogues", 1)[1].split("\n    }", 1)[0] + "\n    }"
 expiry = hardcover.split("    nonisolated static func recentReadLifetime", 1)[1].split("    private struct EditionKey", 1)[0]

@@ -68,6 +68,7 @@ enum BookAutoMatch {
     var response = "ok"
     var translatedTitle: String? = nil
     var calls = 0
+    func artworkURL(bookID: Int) async -> URL? { nil }
     func edition(bookID: Int, language code: String) async throws -> Edition? {
         calls += 1
         if response == "429" { throw Failure.rate429 }
@@ -174,6 +175,9 @@ struct EPUBPackage {
             return (entries, [])
         }
         func download(_ result: SourceResult, from id: String, into library: LibraryStore,
+                      validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil,
+                      hardcoverCover: (id: Int, url: URL)? = nil,
+                      verifiedHardcover: (id: Int, pages: Int?)? = nil,
                       onEvent: @escaping (SourceEvent) -> Void = { _ in }) async throws -> UUID {
             // No copyrighted files, downloads or network requests in this test.
             owner.searched.append("CANDIDATE: " + result.title)

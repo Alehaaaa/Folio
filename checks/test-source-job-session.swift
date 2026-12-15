@@ -32,7 +32,10 @@ final class LibraryStore {
             .appendingPathComponent("folio-job-session-test-\(UUID().uuidString)", isDirectory: true)
     }
 
-    func importBook(_ file: URL, author: String? = nil) async throws -> UUID {
+    func importBook(_ file: URL, author: String? = nil,
+                    validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil,
+                    hardcoverCover: (id: Int, url: URL)? = nil,
+                    verifiedHardcover: (id: Int, pages: Int?)? = nil) async throws -> UUID {
         throw ExtensionError(message: "An offline runtime-isolation test must not import books.")
     }
 }

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // MARK: - Formats
 
-enum BookFormat: String, Codable, CaseIterable {
+enum BookFormat: String, Codable, CaseIterable, Sendable {
     case epub, pdf, text, markdown, html, rtf, comic
 
     var label: String {
@@ -137,6 +137,8 @@ struct LocalBook: Codable, Identifiable, Hashable {
     /// Genres chosen in Edit Details.
     var genres: [String]?
     var syncedProgressPages: Int?
+    /// An old unscoped position never becomes a pending write for a new account.
+    var hardcoverProgressOwnerID: Int?
     var series: String?
     var seriesIndex: Double?
     /// The titles of the work this copy is linked to, in other languages too

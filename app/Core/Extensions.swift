@@ -1469,9 +1469,13 @@ final class ExtensionStore {
 
         @discardableResult
         func download(_ result: SourceResult, from id: String, into library: LibraryStore,
+                      validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil,
+                      hardcoverCover: (id: Int, url: URL)? = nil,
+                      verifiedHardcover: (id: Int, pages: Int?)? = nil,
                       onEvent: @escaping (SourceEvent) -> Void = { _ in }) async throws -> UUID {
             guard !closed else { throw ExtensionError(message: "This download job's source session has already closed.") }
-            return try await store.download(result, from: id, into: library, using: self, onEvent: onEvent)
+            return try await store.download(result, from: id, into: library, using: self, validateEPUB: validateEPUB,
+                                            hardcoverCover: hardcoverCover, verifiedHardcover: verifiedHardcover, onEvent: onEvent)
         }
 
         /// Call once after the job finishes, fails, or is cancelled. Closes all
@@ -1687,6 +1691,9 @@ final class ExtensionStore {
     @discardableResult
     func download(_ result: SourceResult, from id: String, into store: LibraryStore,
                   using jobSession: JobSession? = nil,
+                  validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil,
+                  hardcoverCover: (id: Int, url: URL)? = nil,
+                  verifiedHardcover: (id: Int, pages: Int?)? = nil,
                   onEvent: @escaping (SourceEvent) -> Void = { _ in }) async throws -> UUID {
         guard let e = jobSession == nil ? ext(id) : jobSession?.source(id), let d = result.preferred else {
             throw ExtensionError(message: "No format Folio can read or source isn't enabled for this job.")
@@ -1739,6 +1746,7 @@ final class ExtensionStore {
                         onEvent(.log("\(host) link \(index + 1): \(note)"))
                         onEvent(.status("Connection dropped; resuming the EPUB from \(host)…"))
                     })
+                defer { if fetched != tmp { try? FileManager.default.removeItem(at: tmp) } }
                 try Task.checkCancellation()
                 if let http = resp as? HTTPURLResponse, http.statusCode >= 300 {
                     lastError = ExtensionError(message: (300..<400).contains(http.statusCode)
@@ -1790,9 +1798,14 @@ final class ExtensionStore {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FolioDownloads/\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let dest = folder.appendingPathComponent("\(safe).\(d.format)")
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: tmp)
+        }
         try FileManager.default.moveItem(at: tmp, to: dest)
         onEvent(.status("Importing \(d.format.uppercased()) into the library"))
-        return try await store.importBook(dest, author: result.author)
+        return try await store.importBook(dest, author: result.author, validateEPUB: validateEPUB,
+                                          hardcoverCover: hardcoverCover, verifiedHardcover: verifiedHardcover)
     }
 }
 

@@ -269,6 +269,10 @@
 			isa = PBXBuildFile;
 			fileRef = F5A1F198ED86A5D653F89D95 /* BookAutoMatch.swift */;
 		};
+		F5B7DE6923263A7148592F5C /* CatalogWorkID.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 546B07413B358FE6FE6DBC57 /* CatalogWorkID.swift */;
+		};
 		AA94AF26D4841C3B08B0B985 /* CloudSync.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = B27DB99676C96FB882466088 /* CloudSync.swift */;
@@ -918,6 +922,12 @@
 			path = BookAutoMatch.swift;
 			sourceTree = "<group>";
 		};
+		546B07413B358FE6FE6DBC57 /* CatalogWorkID.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CatalogWorkID.swift;
+			sourceTree = "<group>";
+		};
 		B27DB99676C96FB882466088 /* CloudSync.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1371,6 +1381,7 @@
 			children = (
 				7DEAC109FE807F9DFAB69282 /* AutomaticEPUBChoice.swift */,
 				F5A1F198ED86A5D653F89D95 /* BookAutoMatch.swift */,
+				546B07413B358FE6FE6DBC57 /* CatalogWorkID.swift */,
 				B27DB99676C96FB882466088 /* CloudSync.swift */,
 				E3533FEBDCEB1DAA147BC021 /* CloudSyncCore.swift */,
 				2559EC6708332B781200E0DB /* CoverThumbnail.swift */,
@@ -1634,6 +1645,7 @@
 				6DDEA4CDFC0BB5432C098DE6 /* ZoomTransition.swift in Sources */,
 				00607702A2A7102871FFCCB6 /* AutomaticEPUBChoice.swift in Sources */,
 				6C774D99808ABAA6FBB4B3ED /* BookAutoMatch.swift in Sources */,
+				F5B7DE6923263A7148592F5C /* CatalogWorkID.swift in Sources */,
 				AA94AF26D4841C3B08B0B985 /* CloudSync.swift in Sources */,
 				1AB88F75F3E79FC6D4CE3830 /* CloudSyncCore.swift in Sources */,
 				B2877D3B3D0103ACEE67695A /* CoverThumbnail.swift in Sources */,

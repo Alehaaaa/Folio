@@ -31,7 +31,7 @@ enum FolioImageLoader {
     }
 }
 
-struct TOCEntry: Identifiable, Hashable {
+struct TOCEntry: Identifiable, Hashable, Sendable {
     let id = UUID()
     var title: String
     var level: Int
@@ -40,7 +40,7 @@ struct TOCEntry: Identifiable, Hashable {
 }
 
 /// What the web reader needs: a folder it may read, the chapters in order and a table of contents.
-struct WebContent {
+struct WebContent: Sendable {
     var root: URL
     var chapters: [URL]
     var chapterSizes: [Double]

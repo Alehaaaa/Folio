@@ -37,6 +37,15 @@ struct CloudSyncRecord: Codable, Equatable {
     var language: String? = nil
     /// Details the reader edited by hand, with their own time.
     var meta: CloudSyncMeta? = nil
+    /// Optional v2 fields; older clients still read the original snapshot.
+    var fieldClocks: CloudReadingClocks? = nil
+
+    var positionKey: String {
+        String(format: "%.4f|%d|%.4f|%d", progress, chapter, fraction, pdfPage)
+    }
+    var statusKey: String { status + "|" + (finishedAt.map { String(Int($0.timeIntervalSince1970)) } ?? "-") }
+    var collectionKey: String { collections.sorted().joined(separator: "\u{1F}") }
+    var fieldFingerprints: [String] { [positionKey, statusKey, collectionKey] }
 
     /// What a change is measured by: rounded, so a value that went through
     /// JSON and back still compares equal.
@@ -51,6 +60,24 @@ struct CloudSyncRecord: Codable, Equatable {
             collections.sorted().joined(separator: "\u{1F}"),
         ].joined(separator: "|")
     }
+}
+
+/// A deterministic order for concurrent changes made at the same instant.
+struct CloudFieldClock: Codable, Equatable, Comparable {
+    var at: Date
+    var writer: String
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.at == rhs.at ? lhs.writer < rhs.writer : lhs.at < rhs.at
+    }
+}
+
+struct CloudReadingClocks: Codable, Equatable {
+    var position: CloudFieldClock
+    var status: CloudFieldClock
+    var collections: CloudFieldClock
+
+    var latest: Date { max(position.at, status.at, collections.at) }
 }
 
 /// A book's details as edited in Edit Details. Only edited books carry them,
@@ -121,10 +148,12 @@ struct CloudSyncDeviceDoc: Codable, Equatable {
     var wants: [String]? = nil
     /// Files this device has put in the store, by sync name.
     var files: [String: CloudSyncFile]? = nil
+    var readingMergeVersion: Int? = nil
 
     /// Equal apart from when it was saved.
     func sameContent(as other: CloudSyncDeviceDoc) -> Bool {
         deviceName == other.deviceName && platform == other.platform && books == other.books
+            && readingMergeVersion == other.readingMergeVersion
             && (values ?? [:]) == (other.values ?? [:])
             && (removed ?? [:]) == (other.removed ?? [:])
             && (wants ?? []) == (other.wants ?? [])
@@ -237,6 +266,8 @@ struct CloudSyncState: Codable {
     struct Stamp: Codable, Equatable {
         var fingerprint: String
         var updatedAt: Date
+        var fieldClocks: CloudReadingClocks? = nil
+        var fieldFingerprints: [String]? = nil
     }
 
     var deviceID = UUID().uuidString
@@ -292,21 +323,29 @@ enum CloudSyncMerge {
     ) -> [UUID: CloudSyncRecord] {
         var out: [UUID: CloudSyncRecord] = [:]
         for (id, var record) in current {
+            let previous = state.stamps[id]
             let fp = record.fingerprint
-            if let s = state.stamps[id], s.fingerprint == fp {
-                record.updatedAt = s.updatedAt
-            } else {
-                let when: Date
-                if state.stamps[id] == nil {
-                    // First sight: as old as the last time it was read, so a
-                    // device that read it more recently wins.
-                    when = record.lastOpenedAt ?? Date(timeIntervalSince1970: 0)
-                } else {
-                    when = now
-                }
-                record.updatedAt = wire(when)
-                state.stamps[id] = .init(fingerprint: fp, updatedAt: record.updatedAt)
+            let baseline = wire(previous?.updatedAt ?? record.lastOpenedAt ?? Date(timeIntervalSince1970: 0))
+            let oldValues = previous?.fieldFingerprints
+            let newValues = record.fieldFingerprints
+            let baselineClock = CloudFieldClock(at: baseline, writer: state.deviceID)
+
+            func clock(_ index: Int, previousClock: CloudFieldClock?) -> CloudFieldClock {
+                let old = previousClock ?? baselineClock
+                let changed = oldValues.map { $0.count == 3 && $0[index] != newValues[index] }
+                    ?? (previous.map { $0.fingerprint != fp } ?? false)
+                guard changed else { return old }
+                return CloudFieldClock(at: max(wire(now), old.at.addingTimeInterval(0.001)), writer: state.deviceID)
             }
+            let clocks = CloudReadingClocks(
+                position: clock(0, previousClock: previous?.fieldClocks?.position),
+                status: clock(1, previousClock: previous?.fieldClocks?.status),
+                collections: clock(2, previousClock: previous?.fieldClocks?.collections)
+            )
+            record.fieldClocks = clocks
+            record.updatedAt = clocks.latest
+            state.stamps[id] = .init(fingerprint: fp, updatedAt: record.updatedAt,
+                                     fieldClocks: clocks, fieldFingerprints: newValues)
             out[id] = record
         }
         let live = Set(current.map(\.id))
@@ -331,10 +370,19 @@ enum CloudSyncMerge {
     ) -> [UUID: Incoming] {
         var byKey: [String: CloudSyncRecord] = [:]
         var metaByKey: [String: CloudSyncMeta] = [:]
+        // Do not mix field clocks and whole-record changes from older clients.
+        let useFields = !peers.isEmpty && peers.allSatisfy { ($0.readingMergeVersion ?? 1) >= 2 }
+        var fieldCandidates: [String: [CloudSyncRecord]] = [:]
         for doc in peers {
             for record in doc.books {
-                for key in record.keys where (byKey[key]?.updatedAt ?? .distantPast) < record.updatedAt {
-                    byKey[key] = record
+                for key in record.keys {
+                    if let incumbent = byKey[key] {
+                        if record.updatedAt > incumbent.updatedAt ||
+                            (record.updatedAt == incumbent.updatedAt && record.fingerprint > incumbent.fingerprint) {
+                            byKey[key] = record
+                        }
+                    } else { byKey[key] = record }
+                    if useFields { fieldCandidates[key, default: []].append(record) }
                 }
                 if let meta = record.meta {
                     for key in record.keys where (metaByKey[key]?.editedAt ?? .distantPast) < meta.editedAt {
@@ -352,15 +400,84 @@ enum CloudSyncMerge {
                meta.editedAt > (mine.meta?.editedAt ?? .distantPast), meta != mine.meta {
                 result.meta = meta
             }
-            if theirs.updatedAt > mine.updatedAt, theirs.fingerprint != mine.fingerprint {
-                result.record = theirs
-            }
-            if let opened = theirs.lastOpenedAt, opened > (mine.lastOpenedAt ?? .distantPast).addingTimeInterval(1) {
-                result.lastOpenedAt = opened
+            let candidates = useFields ? mine.keys.lazy.compactMap { fieldCandidates[$0] }.first : nil
+            if let candidates, let combined = mergeFields(mine, candidates: candidates) {
+                if combined.fieldClocks != mine.fieldClocks || combined.fingerprint != mine.fingerprint {
+                    result.record = combined
+                }
+                if let opened = candidates.filter({ compatiblePosition(mine, $0) }).compactMap(\.lastOpenedAt).max(),
+                   opened > (mine.lastOpenedAt ?? .distantPast).addingTimeInterval(1) {
+                    result.lastOpenedAt = opened
+                }
+            } else {
+                if theirs.updatedAt > mine.updatedAt, theirs.fingerprint != mine.fingerprint {
+                    var compatible = theirs
+                    if !compatiblePosition(mine, theirs) {
+                        compatible.progress = mine.progress
+                        compatible.chapter = mine.chapter
+                        compatible.fraction = mine.fraction
+                        compatible.pdfPage = mine.pdfPage
+                    }
+                    // Preserve locally known field provenance for unchanged
+                    // fields. Legacy peers supply only a whole-record clock.
+                    if var clocks = mine.fieldClocks {
+                        let legacy = CloudFieldClock(at: theirs.updatedAt, writer: "legacy")
+                        if compatible.positionKey != mine.positionKey { clocks.position = max(clocks.position, legacy) }
+                        if compatible.statusKey != mine.statusKey { clocks.status = max(clocks.status, legacy) }
+                        if compatible.collectionKey != mine.collectionKey { clocks.collections = max(clocks.collections, legacy) }
+                        compatible.fieldClocks = clocks
+                    } else {
+                        compatible.fieldClocks = nil
+                    }
+                    result.record = compatible
+                }
+                if compatiblePosition(mine, theirs), let opened = theirs.lastOpenedAt,
+                   opened > (mine.lastOpenedAt ?? .distantPast).addingTimeInterval(1) {
+                    result.lastOpenedAt = opened
+                }
             }
             if result != Incoming() { out[id] = result }
         }
         return out
+    }
+
+    /// A shared work does not make chapter indices interchangeable.
+    private static func compatiblePosition(_ lhs: CloudSyncRecord, _ rhs: CloudSyncRecord) -> Bool {
+        if let l = lhs.format, let r = rhs.format, l != r { return false }
+        if let l = lhs.language, let r = rhs.language, l != r { return false }
+        let lhsISBN = Set(lhs.keys.filter { $0.hasPrefix("isbn:") })
+        let rhsISBN = Set(rhs.keys.filter { $0.hasPrefix("isbn:") })
+        return lhsISBN.isEmpty || rhsISBN.isEmpty || !lhsISBN.isDisjoint(with: rhsISBN)
+    }
+
+    private static func mergeFields(_ mine: CloudSyncRecord, candidates: [CloudSyncRecord]) -> CloudSyncRecord? {
+        guard var clocks = mine.fieldClocks, candidates.allSatisfy({ $0.fieldClocks != nil }) else { return nil }
+        var merged = mine
+        func wins(_ next: CloudFieldClock, _ old: CloudFieldClock, _ value: String, _ current: String) -> Bool {
+            next > old || (next == old && value > current)
+        }
+        for record in candidates {
+            guard let next = record.fieldClocks else { continue }
+            if compatiblePosition(mine, record), wins(next.position, clocks.position, record.positionKey, merged.positionKey) {
+                merged.progress = record.progress
+                merged.chapter = record.chapter
+                merged.fraction = record.fraction
+                merged.pdfPage = record.pdfPage
+                clocks.position = next.position
+            }
+            if wins(next.status, clocks.status, record.statusKey, merged.statusKey) {
+                merged.status = record.status
+                merged.finishedAt = record.finishedAt
+                clocks.status = next.status
+            }
+            if wins(next.collections, clocks.collections, record.collectionKey, merged.collectionKey) {
+                merged.collections = record.collections
+                clocks.collections = next.collections
+            }
+        }
+        merged.fieldClocks = clocks
+        merged.updatedAt = clocks.latest
+        return merged
     }
 
     /// Books other devices have that this one doesn't: one record per book

@@ -12,6 +12,8 @@ struct FolioBookState: Codable, Equatable {
     var rating: Double?
     var ratingAt: Date?
     var ratingConfirmed = false
+    var statusPendingAccount: Int? = nil
+    var ratingPendingAccount: Int? = nil
 
     var isEmpty: Bool { statusAt == nil && ratingAt == nil }
 
@@ -22,11 +24,13 @@ struct FolioBookState: Codable, Equatable {
             out.status = other.status
             out.statusAt = other.statusAt
             out.statusConfirmed = false
+            out.statusPendingAccount = nil
         }
         if (other.ratingAt ?? .distantPast) > (ratingAt ?? .distantPast) {
             out.rating = other.rating
             out.ratingAt = other.ratingAt
             out.ratingConfirmed = false
+            out.ratingPendingAccount = nil
         }
         return out
     }
@@ -122,6 +126,7 @@ final class FolioBookStates {
         s.status = status
         s.statusAt = at
         s.statusConfirmed = false
+        s.statusPendingAccount = HardcoverClient.shared.user?.id
         entries[primary] = s
         persist()
     }
@@ -137,6 +142,7 @@ final class FolioBookStates {
         s.rating = rating.map(FolioMyRatings.quarter)
         s.ratingAt = Date()
         s.ratingConfirmed = false
+        s.ratingPendingAccount = HardcoverClient.shared.user?.id
         entries[primary] = s
         persist()
     }
@@ -148,6 +154,8 @@ final class FolioBookStates {
     /// (on the website, say) is taken; a value not yet confirmed is yours and
     /// is sent again.
     func adoptHardcover(_ shelf: [HCUserBook], hardcover: HardcoverClient = .shared) {
+        guard let account = hardcover.user?.id else { return }
+        let session = hardcover.session
         var anyChanged = false
         for item in shelf {
             var changed = false
@@ -157,7 +165,7 @@ final class FolioBookStates {
             var s = existing?.state ?? FolioBookState()
             let at = Self.hardcoverDate(item.updatedAt) ?? Date()
 
-            if s.statusAt == nil || s.statusConfirmed {
+            if s.statusAt == nil || s.statusConfirmed || s.statusPendingAccount != account {
                 if s.status != item.status || s.statusAt == nil {
                     s.status = item.status
                     s.statusAt = s.statusAt.map { max($0, at) } ?? at
@@ -165,15 +173,21 @@ final class FolioBookStates {
                     FolioReadBooks.shared.set(item.book, status: item.status)
                 }
                 if !s.statusConfirmed { s.statusConfirmed = true; changed = true }
+                if s.statusPendingAccount != nil { s.statusPendingAccount = nil; changed = true }
             } else if s.status == item.status {
                 s.statusConfirmed = true
+                s.statusPendingAccount = nil
                 changed = true
             } else if let mine = s.status, hardcover.isConnected {
-                Task { _ = await hardcover.setStatus(bookID: item.book.id, status: mine, editionID: item.editionID) }
+                Task {
+                    _ = await HCPriority.$session.withValue(session) {
+                        await hardcover.setStatus(bookID: item.book.id, status: mine, editionID: item.editionID)
+                    }
+                }
             }
 
             let theirs = item.rating.flatMap { $0 > 0 ? $0 : nil }
-            if s.ratingAt == nil || s.ratingConfirmed {
+            if s.ratingAt == nil || s.ratingConfirmed || s.ratingPendingAccount != account {
                 if s.ratingAt == nil || s.rating.map(FolioMyRatings.half) != theirs {
                     if theirs != nil || s.ratingAt != nil {
                         s.rating = theirs
@@ -182,12 +196,18 @@ final class FolioBookStates {
                     }
                 }
                 if s.ratingAt != nil, !s.ratingConfirmed { s.ratingConfirmed = true; changed = true }
+                if s.ratingPendingAccount != nil { s.ratingPendingAccount = nil; changed = true }
             } else if s.rating.map(FolioMyRatings.half) == theirs {
                 s.ratingConfirmed = true
+                s.ratingPendingAccount = nil
                 changed = true
             } else if hardcover.isConnected {
                 let sent = s.rating.map(FolioMyRatings.half)
-                Task { await hardcover.setRating(userBookID: item.id, rating: sent) }
+                Task {
+                    await HCPriority.$session.withValue(session) {
+                        await hardcover.setRating(userBookID: item.id, rating: sent)
+                    }
+                }
             }
 
             if changed {
@@ -216,6 +236,8 @@ final class FolioBookStates {
             var t = s
             t.statusConfirmed = false
             t.ratingConfirmed = false
+            t.statusPendingAccount = nil
+            t.ratingPendingAccount = nil
             return t
         })
     }

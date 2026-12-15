@@ -23,7 +23,15 @@ struct FolioMobileBookDetail: View {
     @State private var editingVersion: LocalBook?
     @State private var removingVersion: LocalBook?
     @State private var remoteDetails: HCBook?
-    @State private var myHardcoverBook: HCUserBook?
+    @State private var cachedShelfBook: HCUserBook?
+    @State private var cachedShelfSession: UUID?
+    private var myHardcoverBook: HCUserBook? {
+        get { cachedShelfSession == hardcover.session && hardcover.isConnected ? cachedShelfBook : nil }
+        nonmutating set {
+            cachedShelfSession = hardcover.session
+            cachedShelfBook = newValue
+        }
+    }
     @State private var bookSeries: [HCBookSeries] = []
     @State private var seriesEntries: [HCSeriesBook] = []
     /// The series as Wikidata knows it, once looked up; it wins over Hardcover's.
@@ -89,9 +97,7 @@ struct FolioMobileBookDetail: View {
         guard let snapshot else { return }
         let page = snapshot.page
         if let book = page.book { _remoteDetails = State(initialValue: book) }
-        var userBook = page.userBook
-        if let id = page.book?.id, let pending = FolioPendingProgress.value(for: id) { userBook?.progressPages = pending }
-        _myHardcoverBook = State(initialValue: userBook)
+        let userBook = page.userBook
         _stats = State(initialValue: page.stats)
         _edition = State(initialValue: page.edition)
         _bookSeries = State(initialValue: page.series)
@@ -344,8 +350,16 @@ struct FolioMobileBookDetail: View {
             }
         }
         // The page on screen goes ahead of background Hardcover work waiting on the rate limit.
-        .task(id: "\(linkedID ?? 0)-\(hardcover.isConnected)") {
-            await HCPriority.$foreground.withValue(true) { await loadHardcoverData() }
+        .onChange(of: hardcover.session) { _, _ in
+            myHardcoverBook = nil
+            remoteProgress = 0
+            busy = false
+        }
+        .task(id: "\(linkedID ?? 0)-\(hardcover.session)-\(hardcover.user?.id ?? 0)") {
+            let session = hardcover.session
+            await HCPriority.$session.withValue(session) {
+                await HCPriority.$foreground.withValue(true) { await loadHardcoverData(session: session) }
+            }
         }
         // Ratings and reviews load on their own, so the card fills in as soon as they
         // arrive instead of after the book, its editions and the edition backfill.
@@ -521,7 +535,8 @@ struct FolioMobileBookDetail: View {
             author: author,
             hardcoverBookID: linkedID,
             hardcoverPages: pages,
-            cover: remoteCover,
+            cover: BookLanguage.code(shownEdition?.language) == language
+                ? (shownEdition?.imageURL ?? remoteCover) : remoteCover,
             language: language,
             editionTitle: localized
         )
@@ -888,7 +903,7 @@ struct FolioMobileBookDetail: View {
             Slider(
                 value: Binding(
                     get: { min(1, library.book(local.id)?.progress ?? 0) },
-                    set: { fraction in library.update(local.id) { $0.progress = min(1, max(0, fraction)) } }
+                    set: { fraction in library.recordReadingPosition(local.id, progress: fraction, hardcoverAccount: hardcover.user?.id) }
                 ),
                 in: 0...1,
                 onEditingChanged: { editing in
@@ -942,11 +957,16 @@ struct FolioMobileBookDetail: View {
         if canSyncHardcover, let item = myHardcoverBook {
             myHardcoverBook?.rating = sent
             saveSnapshot()
+            let session = hardcover.session
+            let bookID = linkedID
             Task {
-                await hardcover.setRating(userBookID: item.id, rating: sent)
-                if let linkedID, let fresh = try? await hardcover.userBook(bookID: linkedID) {
-                    myHardcoverBook = fresh
-                    saveSnapshot()
+                await HCPriority.$session.withValue(session) {
+                    await hardcover.setRating(userBookID: item.id, rating: sent)
+                    if let bookID, let fresh = try? await hardcover.userBook(bookID: bookID),
+                       hardcover.session == session, linkedID == bookID {
+                        myHardcoverBook = fresh
+                        saveSnapshot()
+                    }
                 }
             }
         }
@@ -964,10 +984,17 @@ struct FolioMobileBookDetail: View {
             Task { await FolioShelfSync.shared.sync(status, for: book) }
         }
         guard canSyncHardcover, let linkedID else { return }
+        let session = hardcover.session
+        let edition = editionID
         Task {
+            guard hardcover.session == session else { return }
             busy = true
-            let updated = await hardcover.setStatus(bookID: linkedID, status: status, editionID: editionID)
+            let updated = await HCPriority.$session.withValue(session) {
+                await hardcover.setStatus(bookID: linkedID, status: status, editionID: edition)
+            }
+            guard hardcover.session == session else { return }
             busy = false
+            guard self.linkedID == linkedID else { return }
             if let updated {
                 myHardcoverBook = updated
                 saveSnapshot()
@@ -987,38 +1014,41 @@ struct FolioMobileBookDetail: View {
     }
 
     private func savePages(_ page: Int) {
-        guard let linkedID, let total = pages else { return }
+        guard let linkedID, let total = pages, let account = hardcover.user?.id else { return }
+        let session = hardcover.session
+        let edition = editionID
         let value = min(total, max(0, page))
-        // Keep the page on screen and in the saved page at once; Hardcover follows.
-        FolioPendingProgress.set(value, for: linkedID)
-        myHardcoverBook?.progressPages = value
+        FolioPendingProgress.set(value, for: linkedID, account: account)
+        applyPendingProgress(value)
         saveSnapshot()
         Task {
+            guard hardcover.session == session else { return }
             busy = true
-            let saved = await hardcover.setProgress(bookID: linkedID, pages: value, editionID: editionID)
-            if saved, let fresh = try? await hardcover.userBook(bookID: linkedID) {
-                myHardcoverBook = fresh
-                if fresh.progressPages == value { FolioPendingProgress.clear(linkedID) }
-                applyPendingProgress(linkedID)
-                saveSnapshot()
-            } else if !saved {
+            defer { if hardcover.session == session { busy = false } }
+            let saved = await HCPriority.$session.withValue(session) {
+                await hardcover.setProgress(bookID: linkedID, pages: value, editionID: edition)
+            }
+            guard hardcover.session == session, self.linkedID == linkedID else { return }
+            if saved {
+                let fresh = try? await HCPriority.$session.withValue(session) {
+                    try await hardcover.userBook(bookID: linkedID)
+                }
+                guard hardcover.session == session, self.linkedID == linkedID else { return }
+                if let fresh {
+                    myHardcoverBook = fresh
+                    FolioPendingProgress.acknowledge(fresh.progressPages, for: linkedID, account: account)
+                    if let pending = FolioPendingProgress.value(for: linkedID, account: account) { applyPendingProgress(pending) }
+                    saveSnapshot()
+                }
+            } else {
                 showError(hardcover.lastError ?? "Hardcover did not save your page. It will try again next time.")
             }
-            busy = false
         }
     }
 
-    /// A page saved moments ago wins over an older answer from Hardcover, and
-    /// is sent again if Hardcover still has the old one.
-    @MainActor
-    private func applyPendingProgress(_ bookID: Int) {
-        guard let pending = FolioPendingProgress.value(for: bookID) else { return }
-        if myHardcoverBook?.progressPages == pending {
-            FolioPendingProgress.clear(bookID)
-            return
-        }
-        myHardcoverBook?.progressPages = pending
-        if let total = pages, total > 0 { remoteProgress = min(1, Double(pending) / Double(total)) }
+    private func applyPendingProgress(_ pagesRead: Int) {
+        myHardcoverBook?.progressPages = pagesRead
+        if let total = pages, total > 0 { remoteProgress = min(1, Double(pagesRead) / Double(total)) }
     }
 
     // MARK: About, ratings, series, details
@@ -1554,13 +1584,13 @@ struct FolioMobileBookDetail: View {
     /// Shows the cached page (if this is a different book than what is on
     /// screen), then refreshes from Hardcover. A failed refresh keeps what is shown.
     @MainActor
-    private func loadHardcoverData() async {
+    private func loadHardcoverData(session: UUID) async {
         guard let linkedID else { return }
         if remoteDetails?.id != linkedID {
             clearHardcoverData()
-            if let snapshot = FolioBookPageCache.load(linkedID) { apply(snapshot) }
+            if let snapshot = FolioBookPageCache.load(linkedID, session: hardcover.isConnected ? session : nil) { apply(snapshot) }
         }
-        guard hardcover.isConnected else { return }
+        guard let account = hardcover.user?.id, hardcover.session == session else { return }
         if let local { FolioHardcoverProgressSync.push(local.id, store: library, hardcover: hardcover, pages: pages) }
         // Hardcover limits requests per minute: reviews, bars and the series of a
         // page seen moments ago are fresh enough; only the book and your shelf reload.
@@ -1572,7 +1602,7 @@ struct FolioMobileBookDetail: View {
         let answer = try? await hardcover.bookPage(id: linkedID, editionID: editionID, language: language,
                                                    editionTitle: editionID == nil ? requestedEditionTitle : nil)
         if !Task.isCancelled { settledPageID = linkedID }
-        guard let page = answer, !Task.isCancelled else { return }
+        guard let page = answer, !Task.isCancelled, hardcover.session == session, self.linkedID == linkedID else { return }
         if let book = page.book {
             remoteDetails = book
             // Your copy remembers the work's own titles, so lists showing the work
@@ -1593,11 +1623,15 @@ struct FolioMobileBookDetail: View {
         if let total = pages, total > 0 {
             remoteProgress = min(1, Double(myHardcoverBook?.progressPages ?? 0) / Double(total))
         }
-        if let pending = FolioPendingProgress.value(for: linkedID), page.userBook?.progressPages != pending {
-            applyPendingProgress(linkedID)
-            Task { _ = await hardcover.setProgress(bookID: linkedID, pages: pending, editionID: editionID) }
-        } else {
-            FolioPendingProgress.clear(linkedID)
+        FolioPendingProgress.acknowledge(page.userBook?.progressPages, for: linkedID, account: account)
+        if let pending = FolioPendingProgress.value(for: linkedID, account: account) {
+            applyPendingProgress(pending)
+            let edition = editionID
+            Task {
+                guard hardcover.session == session,
+                      FolioPendingProgress.value(for: linkedID, account: account) == pending else { return }
+                _ = await hardcover.setProgress(bookID: linkedID, pages: pending, editionID: edition)
+            }
         }
         edition = page.edition
         bookSeries = openSeries ?? page.series
@@ -1612,7 +1646,9 @@ struct FolioMobileBookDetail: View {
         } else if let fetched = try? await hardcover.editionLanguages(bookID: linkedID) {
             editionLanguages = fetched
         }
+        guard !Task.isCancelled, hardcover.session == session, self.linkedID == linkedID else { return }
         await backfillEdition(linkedID)
+        guard !Task.isCancelled, hardcover.session == session, self.linkedID == linkedID else { return }
         recordShownEdition()
         saveSnapshot()
         if recentlyLoaded { return }
@@ -1694,7 +1730,8 @@ struct FolioMobileBookDetail: View {
                               languages: editionLanguages.isEmpty ? nil
                                 : editionLanguages.map { HCEditionLanguage(code: $0.code, title: $0.title) })
         FolioBookPageCache.save(.init(page: page, seriesBooks: seriesEntries, reviews: topReviews,
-                                      moreByAuthor: moreByAuthor, similar: similar), for: linkedID)
+                                      moreByAuthor: moreByAuthor, similar: similar), for: linkedID,
+                                session: hardcover.isConnected ? hardcover.session : nil)
     }
 
     @MainActor

@@ -42,4 +42,6 @@ SWIFT
   "$TMP/live"
 fi
 bash "$ROOT/checks/test-folio-log-regressions.sh"
+bash "$ROOT/checks/test-folio-structure.sh"
+bash "$ROOT/checks/test-hardcover-epub-cover.sh"
 echo "All Folio Sync checks passed"

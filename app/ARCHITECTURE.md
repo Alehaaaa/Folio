@@ -100,3 +100,21 @@ data, launch a signed preview copy with `FOLIO_DATA_DIR=shots/testdata`
 
 CI: `.github/workflows/macos-app.yml` only compile-checks the Mac app on each
 push. Folio.app is never published; build it locally with `cargo build` in `app/`.
+
+
+## Reading state and import boundaries
+
+- Public catalogue metadata never includes the private Hardcover shelf cache.
+  Pending progress and acknowledgments are account scoped; switching credentials
+  invalidates in-flight replies. Untagged older pending progress is not replayed.
+- Native readers share `preparedWebContent`, `beginReading`, and
+  `recordReadingPosition`. The reader shell owns PDFKit/WebKit/Readium presentation;
+  the shared store owns successful opens and persisted positions.
+- New Folio Sync peers advertise v2 field clocks for position, status, and collections.
+  Older peer documents remain readable, and mixed sets retain whole-record compatibility.
+  Known different languages, ISBNs, or formats don't exchange exact reading positions.
+  Missing-file matching and tombstones still use the legacy keys until they can migrate together.
+- Automatic EPUB downloads validate the original package title, author and declared
+  language before making a library entry. For Hardcover-linked jobs, the verified
+  catalogue cover is optional: repackage and verify a cover-only copy, otherwise keep
+  the original EPUB. Manual source selection keeps its existing acceptance rules.

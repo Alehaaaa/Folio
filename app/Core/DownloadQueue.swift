@@ -530,6 +530,15 @@ final class DownloadQueue {
         }
     }
 
+    /// Only an HTTPS Hardcover artwork URL from the book card is auto-embedded.
+    /// Source thumbnails and URLs with embedded credentials are not eligible.
+    nonisolated static func hardcoverArtworkURL(_ url: URL?) -> URL? {
+        guard let url, url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+              let host = url.host?.lowercased(),
+              host == "hardcover.app" || host.hasSuffix(".hardcover.app") else { return nil }
+        return url
+    }
+
     /// Display names only; details are already written to the activity log.
     nonisolated static func unavailableCatalogues(_ problems: [String]) -> [String] {
         Set(problems.compactMap { problem -> String? in
@@ -851,6 +860,28 @@ final class DownloadQueue {
             return
         }
 
+        let verifiedHardcover = job.hardcoverBookID.flatMap { $0 > 0 ? (id: $0, pages: job.hardcoverPages) : nil }
+        var cover: (id: Int, url: URL)?
+        if let work = verifiedHardcover {
+            if let cached = Self.hardcoverArtworkURL(job.cover) { cover = (work.id, cached) }
+            else if let resolved = await HardcoverClient.shared.artworkURL(bookID: work.id),
+                    resolved.scheme?.lowercased() == "https", resolved.user == nil, resolved.password == nil {
+                // Returned by Hardcover for the exact linked work, not by a source listing.
+                cover = (work.id, resolved)
+            }
+        }
+        let acceptableTitles = titles
+        let validateEPUB: @Sendable (String, String, String?) throws -> Void = { title, creator, declaredLanguage in
+            guard acceptableTitles.contains(where: { AutomaticEPUBChoice.sameTitle($0, title) }),
+                  AutomaticEPUBChoice.sameAuthor(author, creator) else {
+                throw NSError(domain: "Folio", code: 51,
+                              userInfo: [NSLocalizedDescriptionKey: "EPUB title or author does not match the requested work."])
+            }
+            guard BookLanguage.matches(declaredLanguage, expected: language) == true else {
+                throw NSError(domain: "Folio", code: 52,
+                              userInfo: [NSLocalizedDescriptionKey: "EPUB declares \(declaredLanguage ?? "no verifiable language"), requested \(language)."])
+            }
+        }
         var reasons: [String] = []
         for (index, choice) in ranked.enumerated() {
             guard !Task.isCancelled,
@@ -868,6 +899,7 @@ final class DownloadQueue {
             }
             do {
                 let imported = try await sourceSession.download(choice.result, from: choice.sourceID, into: store,
+                    validateEPUB: validateEPUB, hardcoverCover: cover, verifiedHardcover: verifiedHardcover,
                     onEvent: { [weak self] value in
                         Task { @MainActor in
                             guard let self else { return }
@@ -884,32 +916,7 @@ final class DownloadQueue {
                     store.remove(imported, temporary: true)
                     return
                 }
-                state(id, .importing, "Verifying the imported EPUB metadata…")
-                let package = store.book(imported).flatMap { try? EPUBPackage.load(root: store.extractedURL($0)) }
-                guard let package,
-                      knownTitle(package.title),
-                      AutomaticEPUBChoice.sameAuthor(author, package.author) else {
-                    store.remove(imported, temporary: true)
-                    let error = "Imported EPUB metadata did not match \(job.title) - \(job.author)"
-                    reasons.append(error)
-                    append(id, "\(choice.sourceName): \(error)")
-                    continue
-                }
-                guard BookLanguage.matches(package.language, expected: language) == true else {
-                    store.remove(imported, temporary: true) // only the newly imported candidate, never the user's previous copy
-                    let reason = "Rejected record \(choice.result.id): downloaded EPUB declares \(package.language ?? "no verifiable language"), requested \(language)"
-                    reasons.append(reason)
-                    append(id, "\(choice.sourceName): \(reason); temporary import removed, trying next edition")
-                    continue
-                }
-                append(id, "Verified EPUB package language \(package.language ?? "?") matches requested \(language) · record \(choice.result.id)")
-                store.update(imported) { book in
-                    book.language = BookLanguage.code(package.language)
-                    if let hcID = job.hardcoverBookID {
-                        book.hardcoverBookID = hcID
-                        book.hardcoverPages = job.hardcoverPages ?? book.hardcoverPages
-                    }
-                }
+                append(id, "Verified EPUB title, author and declared language \(language) before import")
                 complete(id, bookID: imported, existing: false)
                 return
             } catch {

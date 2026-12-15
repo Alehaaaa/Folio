@@ -340,6 +340,8 @@ enum FolioBookPageCache {
     }
 
     private static var memory: [Int: Snapshot] = [:]
+    private static var shelf: [Int: HCUserBook] = [:]
+    private static var shelfSession: UUID?
     private static let writer = DispatchQueue(label: "folio.book-pages", qos: .utility)
     /// Books with nothing saved, so views asking on every redraw don't read the disk each time.
     private static var missing: Set<Int> = []
@@ -351,26 +353,45 @@ enum FolioBookPageCache {
         return dir
     }()
 
-    static func load(_ bookID: Int) -> Snapshot? {
-        if let hit = memory[bookID] { return hit }
-        if missing.contains(bookID) { return nil }
-        let url = directory.appendingPathComponent("\(bookID).json")
-        guard let data = try? Data(contentsOf: url),
-              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else {
-            missing.insert(bookID)
-            return nil
+    static func load(_ bookID: Int, session: UUID? = nil) -> Snapshot? {
+        let cached: Snapshot
+        if let hit = memory[bookID] {
+            cached = hit
+        } else {
+            if missing.contains(bookID) { return nil }
+            let url = directory.appendingPathComponent("\(bookID).json")
+            guard let data = try? Data(contentsOf: url),
+                  var snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else {
+                missing.insert(bookID)
+                return nil
+            }
+            // Legacy snapshots might include a previous account's shelf record.
+            snapshot.page.userBook = nil
+            memory[bookID] = snapshot
+            cached = snapshot
         }
-        memory[bookID] = snapshot
+        var snapshot = cached
+        if let session, session == shelfSession { snapshot.page.userBook = shelf[bookID] }
         return snapshot
     }
 
-    static func save(_ snapshot: Snapshot, for bookID: Int) {
-        memory[bookID] = snapshot
+    static func save(_ snapshot: Snapshot, for bookID: Int, session: UUID?) {
+        if shelfSession != session {
+            shelfSession = session
+            shelf.removeAll()
+        }
+        if session != nil {
+            if shelf.count >= 80, let key = shelf.keys.first, shelf[bookID] == nil { shelf.removeValue(forKey: key) }
+            shelf[bookID] = snapshot.page.userBook
+        }
+        var metadata = snapshot
+        metadata.page.userBook = nil
+        memory[bookID] = metadata
         missing.remove(bookID)
         let url = directory.appendingPathComponent("\(bookID).json")
-        // Written in the background, in order: a page saves several times while it loads.
+        let publicSnapshot = metadata
         writer.async {
-            if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: url, options: .atomic) }
+            if let data = try? JSONEncoder().encode(publicSnapshot) { try? data.write(to: url, options: .atomic) }
         }
     }
 }

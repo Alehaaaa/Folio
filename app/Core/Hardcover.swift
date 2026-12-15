@@ -134,7 +134,9 @@ struct HCBook: Identifiable, Hashable, Codable {
 
     var webURL: URL? {
         if let isbn, FolioGoogleBooks.isGoogle(self) { return URL(string: "https://books.google.com/books?vid=ISBN\(isbn)") }
-        if id < 0, !FolioGoogleBooks.isGoogle(self) { return URL(string: "https://openlibrary.org/works/OL\(-id)W") }
+        if let key = FolioCatalogWorkID(legacyID: id)?.openLibraryKey {
+            return URL(string: "https://openlibrary.org/works/\(key)")
+        }
         return slug.flatMap { URL(string: "https://hardcover.app/books/\($0)") }
     }
 
@@ -439,6 +441,7 @@ struct HCError: LocalizedError {
 /// background work waiting on the rate limit.
 enum HCPriority {
     @TaskLocal static var foreground = false
+    @TaskLocal static var session: UUID?
 }
 
 /// Keeps requests under Hardcover's limits so pages wait a moment instead of failing.
@@ -639,6 +642,7 @@ final class HardcoverClient {
         let generation: Int
     }
     private var readGeneration = 0
+    private(set) var session = UUID()
     private var activeReads: [ReadKey: Task<JSON, Error>] = [:]
     /// Answers to reads from the last few seconds. Switching tabs reloads Home
     /// shelves, Discover genres and the read filter each time, and those repeats
@@ -708,20 +712,62 @@ final class HardcoverClient {
     }
 
     func connect(token raw: String) async {
-        let t = Self.normalize(raw)
-        guard !t.isEmpty else { return }
-        token = t
+        let candidate = Self.normalize(raw)
+        guard !candidate.isEmpty, !connecting else { return }
+        let originalToken = token, originalUser = user, originalVerified = verified
+        rotateSession()
+        token = candidate
+        user = nil
+        verified = false
+        let attempt = session
         await loadMe()
-        if user != nil { Keychain.write(t) } else { token = Keychain.read() }
+        guard session == attempt else { return } // disconnected or superseded while validating
+        if user != nil {
+            Keychain.write(candidate)
+        } else {
+            token = originalToken
+            user = originalUser
+            verified = originalVerified
+            persistUser()
+            revision += 1
+        }
     }
 
     func disconnect() {
+        rotateSession()
         UserDefaults.standard.removeObject(forKey: Self.userDefaultsKey)
         verified = false
         Keychain.write(nil)
         token = nil
         user = nil
+        connecting = false
         revision += 1
+    }
+
+    private func rotateSession() {
+        session = UUID()
+        readGeneration &+= 1
+        recentReads.removeAll()
+        editionRows.removeAll()
+        editionRequests.values.forEach { $0.cancel() }
+        editionRequests.removeAll()
+        editionLanguageLookup?.cancel()
+        editionLanguageLookup = nil
+        editionLanguageNames = nil
+        distributionMemo.removeAll()
+        let queued = pendingStatuses.values.flatMap(\.completions)
+        pendingStatuses.removeAll()
+        queued.forEach { $0.resume(returning: nil) }
+        // An in-flight batch still resolves its own continuations. The read
+        // and write guards below prevent it from switching credentials.
+    }
+
+    private func persistUser() {
+        if let user, let data = try? JSONEncoder().encode(user) {
+            UserDefaults.standard.set(data, forKey: Self.userDefaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.userDefaultsKey)
+        }
     }
 
     @ObservationIgnored private var lastWarmUp = Date.distantPast
@@ -742,10 +788,15 @@ final class HardcoverClient {
     }
 
     private func loadMe() async {
+        guard let token else { return }
+        let attempt = session
         connecting = true
-        defer { connecting = false }
+        defer { if session == attempt { connecting = false } }
         do {
-            let d = try await query("query { me { id username name image { url } } }")
+            let operation = "query { me { id username name image { url } } }"
+            let body = try JSONSerialization.data(withJSONObject: ["query": operation, "variables": [:] as [String: String]])
+            let d = try await request(operation, body: body, token: token, session: attempt)
+            guard session == attempt else { return }
             let me = d["me"].array.first ?? d["me"]
             guard let id = me["id"].int else { throw HCError(message: "Hardcover didn't recognise this token.") }
             let fresh = HCUser(id: id, username: me["username"].string ?? "reader", name: me["name"].string,
@@ -753,20 +804,21 @@ final class HardcoverClient {
             let changed = fresh != user
             user = fresh
             verified = true
-            if let data = try? JSONEncoder().encode(fresh) { UserDefaults.standard.set(data, forKey: Self.userDefaultsKey) }
+            persistUser()
             lastError = nil
             // The cached account already loaded everything; only reload for a different one.
             if changed { revision += 1 }
             LibraryStore.shared.enqueueUnlinkedEPUBs()
+        } catch is CancellationError {
+            return
         } catch is URLError {
-            // Offline or slow network: keep the last known account and its cached data.
-            lastError = nil
+            if session == attempt { lastError = user == nil ? "Couldn't verify this Hardcover account. Try again when you're online." : nil }
         } catch let e as HCError where e.rateLimited || e.transient {
-            // Hardcover is busy or down: stay signed in and check again next launch.
-            lastError = nil
+            if session == attempt { lastError = user == nil ? e.localizedDescription : nil }
         } catch {
+            guard session == attempt else { return }
             user = nil
-            UserDefaults.standard.removeObject(forKey: Self.userDefaultsKey)
+            persistUser()
             lastError = error.localizedDescription
         }
     }
@@ -774,13 +826,15 @@ final class HardcoverClient {
     @discardableResult
     func query(_ q: String, _ variables: [String: Any] = [:]) async throws -> JSON {
         try Task.checkCancellation()
-        guard let token else { throw HCError(message: "Connect your Hardcover account in Settings first.") }
+        let attempt = session
+        if let expected = HCPriority.session, expected != attempt { throw CancellationError() }
+        guard let token, user != nil else { throw HCError(message: "Connect your Hardcover account in Settings first.") }
         let body = try JSONSerialization.data(withJSONObject: ["query": q, "variables": variables], options: .sortedKeys)
         let operation = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard operation.hasPrefix("query ") || operation.hasPrefix("{") else {
             readGeneration &+= 1
             defer { readGeneration &+= 1 }
-            return try await request(q, body: body, token: token)
+            return try await request(q, body: body, token: token, session: attempt)
         }
 
         let key = ReadKey(token: token, body: body, generation: readGeneration)
@@ -790,13 +844,15 @@ final class HardcoverClient {
         }
         if let pending = activeReads[key] {
             let result = try await pending.value
+            guard session == attempt else { throw CancellationError() }
             try Task.checkCancellation()
             return result
         }
-        let pending = Task { try await request(q, body: body, token: token) }
+        let pending = Task { try await request(q, body: body, token: token, session: attempt) }
         activeReads[key] = pending
         defer { activeReads[key] = nil }
         let result = try await pending.value
+        guard session == attempt else { throw CancellationError() }
         if key.generation == readGeneration, self.token == token {
             let finished = Date()
             recentReads = recentReads.filter { $0.key.generation == readGeneration && $0.key.token == token && $0.value.expires > finished }
@@ -809,15 +865,15 @@ final class HardcoverClient {
         return result
     }
 
-    private func request(_ q: String, body: Data, token: String) async throws -> JSON {
+    private func request(_ q: String, body: Data, token: String, session attempt: UUID) async throws -> JSON {
         do {
-            return try await send(q, body: body, token: token)
+            return try await send(q, body: body, token: token, session: attempt)
         } catch let error as HCError where error.retryableThrottle {
-            return try await send(q, body: body, token: token)
+            return try await send(q, body: body, token: token, session: attempt)
         }
     }
 
-    private func send(_ q: String, body: Data, token: String) async throws -> JSON {
+    private func send(_ q: String, body: Data, token: String, session attempt: UUID) async throws -> JSON {
         var req = URLRequest(url: endpoint)
         req.httpMethod = "POST"
         req.timeoutInterval = 30
@@ -827,9 +883,10 @@ final class HardcoverClient {
         req.httpBody = body
         let queued = Date()
         try await HCRateGate.shared.wait(cost: HCRateGate.cost(of: q), foreground: HCPriority.foreground)
-        guard self.token == token else { throw CancellationError() }
+        guard self.token == token, session == attempt else { throw CancellationError() }
         let sent = Date()
         let (data, resp) = try await URLSession.shared.data(for: req)
+        guard session == attempt else { throw CancellationError() }
         let http = resp as? HTTPURLResponse
         let head = String(decoding: data.prefix(300), as: UTF8.self)
         let throttled = http?.statusCode == 429 ||
@@ -840,6 +897,7 @@ final class HardcoverClient {
         }
         await HCRateGate.shared.noteHeaders(rateLimit: http?.value(forHTTPHeaderField: "RateLimit"),
                                             policy: http?.value(forHTTPHeaderField: "RateLimit-Policy"))
+        guard session == attempt else { throw CancellationError() }
         #if os(iOS)
         Self.logTiming(q, status: http?.statusCode, waited: sent.timeIntervalSince(queued),
                        took: Date().timeIntervalSince(sent), bytes: data.count)
@@ -941,6 +999,11 @@ final class HardcoverClient {
         }
         """, ["uid": user.id, "bid": bookID])
         return d["user_books"].array.first.flatMap(HCUserBook.from)
+    }
+
+    func artworkURL(bookID: Int) async -> URL? {
+        guard bookID > 0 else { return nil }
+        return (try? await book(id: bookID))?.imageURL
     }
 
     func book(id: Int) async throws -> HCBook? {
@@ -1853,7 +1916,8 @@ final class HardcoverClient {
 
     @discardableResult
     func setStatus(bookID: Int, status: HCStatus, editionID: Int? = nil) async -> HCUserBook? {
-        await withCheckedContinuation { completion in
+        guard isConnected, HCPriority.session.map({ $0 == session }) != false else { return nil }
+        return await withCheckedContinuation { completion in
             if var request = pendingStatuses[bookID] {
                 request.status = status       // the last user choice wins
                 if let editionID { request.editionID = editionID }
@@ -1878,14 +1942,16 @@ final class HardcoverClient {
                 pendingStatuses.removeValue(forKey: id).map { (id, $0) }
             }
             guard !batch.isEmpty else { continue }
+            let attempt = session
             do {
-                let results = try await sendStatusBatch(batch)
+                let results = try await HCPriority.$session.withValue(attempt) { try await sendStatusBatch(batch) }
+                guard session == attempt else { throw CancellationError() }
                 lastError = nil
                 for (id, request) in batch {
                     for completion in request.completions { completion.resume(returning: results[id]) }
                 }
             } catch {
-                lastError = error.localizedDescription
+                if session == attempt { lastError = error.localizedDescription }
                 for (_, request) in batch {
                     for completion in request.completions { completion.resume(returning: nil) }
                 }
@@ -2036,26 +2102,43 @@ final class HardcoverClient {
     /// Records how many pages are read (user_book_reads.progress_pages), starting a read if needed.
     @discardableResult
     func setProgress(bookID: Int, pages: Int, editionID: Int? = nil) async -> Bool {
+        guard isConnected, HCPriority.session.map({ $0 == session }) != false else { return false }
+        let attempt = session
+        return await HCPriority.$session.withValue(attempt) {
+            await writeProgress(bookID: bookID, pages: pages, editionID: editionID, session: attempt)
+        }
+    }
+
+    private func writeProgress(bookID: Int, pages: Int, editionID: Int?, session attempt: UUID) async -> Bool {
         do {
             var ub = try await userBook(bookID: bookID)
             if ub == nil || ub?.status == .wantToRead || ub?.status == .paused {
                 ub = await setStatus(bookID: bookID, status: .reading, editionID: editionID)
             }
             guard let ub else { return false }
+            let response: JSON
+            let field: String
             if let rid = ub.readID, ub.finishedAt == nil {
-                try await query("""
+                field = "update_user_book_read"
+                response = try await query("""
                 mutation Progress($id: Int!, $p: Int) { update_user_book_read(id: $id, object: {progress_pages: $p}) { id error } }
                 """, ["id": rid, "p": pages])
             } else {
-                try await query("""
+                field = "insert_user_book_read"
+                response = try await query("""
                 mutation StartRead($ub: Int!, $p: Int, $d: date) { insert_user_book_read(user_book_id: $ub, user_book_read: {progress_pages: $p, started_at: $d}) { id error } }
                 """, ["ub": ub.id, "p": pages, "d": Date().isoDay])
+            }
+            guard session == attempt else { return false }
+            let result = response[field]
+            guard result["id"].int != nil, result["error"].isNull else {
+                throw HCError(message: result["error"].string ?? "Hardcover did not confirm the reading position.")
             }
             progressRevision += 1
             lastError = nil
             return true
         } catch {
-            lastError = error.localizedDescription
+            if session == attempt { lastError = error.localizedDescription }
             return false
         }
     }

@@ -100,12 +100,13 @@ struct FolioReadiumReader: View {
     private func save(_ locator: Locator, in publication: Publication) {
         guard let chapter = publication.readingOrder.firstIndexWithHREF(locator.href) else { return }
         let fraction = locator.locations.progression ?? 0
-        let total = locator.locations.totalProgression
-        store.update(bookID) {
-            $0.position.chapter = chapter
-            $0.position.fraction = fraction
-            if let total, $0.status != .finished { $0.progress = total }
-        }
+        guard let book = store.book(bookID) else { return }
+        var position = book.position
+        position.chapter = chapter
+        position.fraction = fraction
+        store.recordReadingPosition(bookID, position: position,
+                                    progress: locator.locations.totalProgression ?? book.progress,
+                                    hardcoverAccount: HardcoverClient.shared.user?.id)
     }
 }
 

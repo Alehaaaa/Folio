@@ -103,7 +103,7 @@ struct ReaderWindow: View {
         .navigationSubtitle(subtitle)
         .toolbar { toolbar }
         .frame(minWidth: 520, minHeight: 480)
-        .task { open() }
+        .task { await open() }
         .onChange(of: web?.page) { _, _ in savePosition() }
         .onChange(of: web?.chapter) { _, _ in savePosition() }
         .onChange(of: web?.ready) { _, ready in if ready == true { refreshHighlights() } }
@@ -594,70 +594,45 @@ struct ReaderWindow: View {
 
     // MARK: Session
 
-    private func open() {
+    private func open() async {
         guard let book, web == nil, pdf == nil else { return }
-        lastTick = Date()
         if book.format == .pdf {
             guard let doc = PDFDocument(url: store.fileURL(book)) else { error = "The PDF file is missing or damaged."; return }
             pdf = PDFReaderModel(document: doc, start: book.position.pdfPage)
             refreshHighlights()
         } else {
             do {
-                let content = try store.webContent(book)
+                let content = try await store.preparedWebContent(book)
+                try Task.checkCancellation()
                 if content.chapters.isEmpty { error = "This book has no readable chapters."; return }
                 web = WebReaderModel(content: content, start: book.position)
+            } catch is CancellationError {
+                return
             } catch {
                 self.error = error.localizedDescription
                 return
             }
         }
-        // A missing or unreadable file must not move a book into Reading Now.
-        store.update(book.id) { b in
-            b.lastOpenedAt = Date()
-            if b.status == .none || b.status == .wantToRead { b.status = .reading }
-        }
+        store.beginReading(book.id)
+        lastTick = Date()
     }
 
     private func savePosition() {
-        guard let book else { return }
-        let p = progress
-        let nextChapter = web?.chapter
-        let nextFraction = web.map { max(0, min(0.999, $0.chapterFraction)) }
-        let nextPDFPage = pdf?.pageIndex
-        // Page-change callbacks can report the same position several times.
-        // Avoid needless library writes and widget refreshes in that case.
-        let didMove = (nextChapter.map { $0 != book.position.chapter } ?? false)
-            || (nextFraction.map { abs($0 - book.position.fraction) > 0.000001 } ?? false)
-            || (nextPDFPage.map { $0 != book.position.pdfPage } ?? false)
-            || abs((book.status == .finished ? max(p, book.progress) : p) - book.progress) > 0.000001
-        guard didMove else { return }
-        store.update(book.id) { b in
-            if let web {
-                b.position.chapter = web.chapter
-                b.position.fraction = max(0, min(0.999, web.chapterFraction))
-            }
-            if let pdf { b.position.pdfPage = pdf.pageIndex }
-            b.progress = b.status == .finished ? max(p, b.progress) : p
+        guard let book, pdf != nil || web?.ready == true else { return }
+        var position = book.position
+        if let web {
+            position.chapter = web.chapter
+            position.fraction = max(0, min(0.999, web.chapterFraction))
         }
+        if let pdf { position.pdfPage = pdf.pageIndex }
+        store.recordReadingPosition(book.id, position: position, progress: progress,
+                                    hardcoverAccount: hc.user?.id)
     }
 
     private func finishSession() {
         store.addReading(seconds: NSApp.isActive ? min(30, Date().timeIntervalSince(lastTick)) : 0)
         savePosition()
-        // Re-read the saved position; the View's earlier snapshot may predate
-        // the final page turn when a reader window closes.
-        guard let book = store.book(bookID), let hcID = book.hardcoverBookID,
-              hc.isConnected, book.status != .finished else { return }
-        let total = book.hardcoverPages ?? pdf?.pageCount ?? 0
-        guard total > 0 else { return }
-        let pages = Int((book.progress * Double(total)).rounded())
-        guard pages != book.syncedProgressPages, pages > 0 else { return }
-        let id = book.id
-        Task {
-            if await hc.setProgress(bookID: hcID, pages: pages) {
-                store.update(id) { $0.syncedProgressPages = pages }
-            }
-        }
+        FolioHardcoverProgressSync.push(bookID, store: store, hardcover: hc, pages: pdf?.pageCount)
     }
 }
 

@@ -114,10 +114,11 @@ enum FolioNookShelf {
     /// the book page uses (your edit, then the book, then its edition).
     private static func hardcoverProgress(id: Int?, shelf: HCUserBook?, pages: Int?) -> (read: Int?, total: Int?) {
         guard let id, id > 0 else { return (shelf?.progressPages, pages) }
-        let cached = FolioBookPageCache.load(id)?.page
+        let hardcover = HardcoverClient.shared
+        let cached = FolioBookPageCache.load(id, session: hardcover.isConnected ? hardcover.session : nil)?.page
         let total = FolioBookOverrides.shared.override(for: id)?.pages
             ?? cached?.book?.pages ?? cached?.edition?.pages ?? pages
-        let read = FolioPendingProgress.value(for: id) ?? shelf?.progressPages ?? cached?.userBook?.progressPages
+        let read = FolioPendingProgress.value(for: id, account: hardcover.user?.id) ?? shelf?.progressPages ?? cached?.userBook?.progressPages
         return (read, total)
     }
 

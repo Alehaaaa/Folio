@@ -32,6 +32,7 @@ enum BookAutoMatch {
 @MainActor final class HardcoverClient {
     static let shared = HardcoverClient()
     struct Edition { let title: String? }
+    func artworkURL(bookID: Int) async -> URL? { nil }
     func edition(bookID: Int, language code: String) async throws -> Edition? {
         code == "es" && bookID == 42 ? Edition(title: "Aleación de ley") : nil
     }
@@ -124,6 +125,9 @@ struct EPUBPackage {
             return ([Copy(sourceID: "local", sourceName: "Local test fixture", result: result)], [])
         }
         func download(_ result: SourceResult, from id: String, into library: LibraryStore,
+                      validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil,
+                      hardcoverCover: (id: Int, url: URL)? = nil,
+                      verifiedHardcover: (id: Int, pages: Int?)? = nil,
                       onEvent: @escaping (SourceEvent) -> Void = { _ in }) async throws -> UUID {
             let endpoint = owner.servedURL.appendingPathComponent(result.title == "Slow Cancel" ? "slow" : "flaky")
             onEvent(.status("Downloading from local HTTP fixture"))

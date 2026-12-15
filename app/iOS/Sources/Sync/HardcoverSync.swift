@@ -19,9 +19,9 @@ enum FolioSync {
     /// Sends the progress of up to five recently read books whose last page never reached Hardcover.
     static func pushPending(library: LibraryStore = .shared, hardcover: HardcoverClient = .shared) {
         FolioShelfSync.shared.pushPending(library: library)
-        guard hardcover.isConnected else { return }
+        guard let account = hardcover.user?.id else { return }
         let pending = library.books.filter { book in
-            guard book.status != .finished, book.hardcoverBookID != nil,
+            guard book.status != .finished, book.hardcoverBookID != nil, book.hardcoverProgressOwnerID == account,
                   let total = book.hardcoverPages, total > 0 else { return false }
             let pages = Int((min(1, book.progress) * Double(total)).rounded())
             return pages > 0 && pages != book.syncedProgressPages
@@ -99,27 +99,32 @@ extension TrackedBook {
 /// and Hardcover agree without a separate page field.
 @MainActor
 enum FolioPendingProgress {
-    private static let key = "folio.pendingHardcoverPages"
+    // The old entries have no account. Don't guess, migrate, or replay them.
+    private static let key = "folio.pendingHardcoverPages.account-v1"
+    private static let lifetime: TimeInterval = 24 * 60 * 60
 
     private static var all: [String: [Double]] {
         get { UserDefaults.standard.dictionary(forKey: key) as? [String: [Double]] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: key) }
     }
 
-    /// The page you last chose for a book, for up to a day.
-    static func value(for bookID: Int) -> Int? {
-        guard let entry = all[String(bookID)], entry.count == 2,
-              Date().timeIntervalSince1970 - entry[1] < 24 * 60 * 60 else { return nil }
-        return Int(entry[0])
+    static func value(for bookID: Int, account: Int?) -> Int? {
+        guard let account, let entry = all["\(account):\(bookID)"], entry.count == 2,
+              let page = Int(exactly: entry[0]), page >= 0,
+              (0..<lifetime).contains(Date().timeIntervalSince1970 - entry[1]) else { return nil }
+        return page
     }
 
-    static func set(_ pages: Int, for bookID: Int) {
-        all[String(bookID)] = [Double(pages), Date().timeIntervalSince1970]
+    static func set(_ pages: Int, for bookID: Int, account: Int) {
+        let now = Date().timeIntervalSince1970
+        var live = all.filter { $0.value.count == 2 && (0..<lifetime).contains(now - $0.value[1]) }
+        live["\(account):\(bookID)"] = [Double(pages), now]
+        all = live
     }
 
-    static func clear(_ bookID: Int) {
-        guard all[String(bookID)] != nil else { return }
-        all[String(bookID)] = nil
+    static func acknowledge(_ pages: Int?, for bookID: Int, account: Int) {
+        guard let pages, value(for: bookID, account: account) == pages else { return }
+        all["\(account):\(bookID)"] = nil
     }
 }
 
@@ -131,14 +136,19 @@ enum FolioHardcoverProgressSync {
             Task { await FolioShelfSync.shared.sync(bookID: bookID, library: store) }
         }
         guard let book = store.book(bookID), let hcID = book.hardcoverBookID,
-              hardcover.isConnected, book.status != .finished,
-              let total = book.hardcoverPages ?? known, total > 0 else { return }
+              let account = hardcover.user?.id, book.hardcoverProgressOwnerID == account,
+              book.status != .finished, let total = book.hardcoverPages ?? known, total > 0 else { return }
         let pages = Int((min(1, book.progress) * Double(total)).rounded())
         guard pages > 0, pages != book.syncedProgressPages else { return }
+        let session = hardcover.session
         Task {
-            if await hardcover.setProgress(bookID: hcID, pages: pages, editionID: book.hardcoverEditionID) {
-                store.update(bookID) { $0.syncedProgressPages = pages }
+            let sent = await HCPriority.$session.withValue(session) {
+                await hardcover.setProgress(bookID: hcID, pages: pages, editionID: book.hardcoverEditionID)
             }
+            guard sent, hardcover.session == session, let current = store.book(bookID),
+                  current.hardcoverBookID == hcID, current.hardcoverProgressOwnerID == account,
+                  current.progress == book.progress else { return }
+            store.update(bookID) { $0.syncedProgressPages = pages }
         }
     }
 }

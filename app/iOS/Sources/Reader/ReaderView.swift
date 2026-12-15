@@ -201,9 +201,9 @@ struct FolioMobileReaderView: View {
         } message: {
             Text(selectionError ?? "")
         }
-        .task { open() }
+        .task { await open() }
         .onReceive(tick) { date in
-            if scenePhase == .active {
+            if scenePhase == .active, pdf != nil || engine?.ready == true {
                 store.addReading(seconds: min(30, date.timeIntervalSince(lastTick)))
             }
             lastTick = date
@@ -217,7 +217,7 @@ struct FolioMobileReaderView: View {
         .onChange(of: engine?.chapter) { _, _ in savePosition() }
         .onChange(of: annotations.entries) { _, _ in engine?.refreshHighlights() }
         .onDisappear {
-            if scenePhase == .active {
+            if scenePhase == .active, pdf != nil || engine?.ready == true {
                 store.addReading(seconds: min(30, Date().timeIntervalSince(lastTick)))
             }
             savePosition()
@@ -618,13 +618,8 @@ struct FolioMobileReaderView: View {
 
     // MARK: Opening and saving
 
-    private func open() {
+    private func open() async {
         guard let book, pdf == nil, engine == nil else { return }
-        store.update(bookID) {
-            $0.lastOpenedAt = Date()
-            if $0.status == .none || $0.status == .wantToRead { $0.status = .reading }
-        }
-        lastTick = Date()
         if book.format == .pdf {
             guard let document = PDFDocument(url: store.fileURL(book)) else {
                 error = "This PDF is missing or damaged."
@@ -638,10 +633,13 @@ struct FolioMobileReaderView: View {
                 pdfPage = max(0, min(count - 1, Int((book.progress * Double(count)).rounded(.down))))
             }
             pdf = document
+            store.beginReading(bookID)
+            lastTick = Date()
             return
         }
         do {
-            let parsed = try store.webContent(book)
+            let parsed = try await store.preparedWebContent(book)
+            try Task.checkCancellation()
             guard !parsed.chapters.isEmpty else {
                 error = "There are no readable chapters in this file."
                 return
@@ -665,6 +663,10 @@ struct FolioMobileReaderView: View {
                 if chromeVisible && !voiceOver { chromeVisible = false }
             }
             engine = reader
+            store.beginReading(bookID)
+            lastTick = Date()
+        } catch is CancellationError {
+            return
         } catch {
             self.error = error.localizedDescription
         }
@@ -677,19 +679,14 @@ struct FolioMobileReaderView: View {
 
     private func savePosition() {
         guard book != nil, pdf != nil || engine?.ready == true else { return }
-        let chapter = engine?.chapter ?? 0
-        let fraction = engine?.chapterFraction ?? 0
-        let page = pdfPage
-        let progress = progress
-        store.update(bookID) {
-            if pdf != nil {
-                $0.position.pdfPage = page
-            } else {
-                $0.position.chapter = chapter
-                $0.position.fraction = fraction
-            }
-            if $0.status != .finished { $0.progress = progress }
+        guard var position = book?.position else { return }
+        if pdf != nil { position.pdfPage = pdfPage }
+        else if let engine {
+            position.chapter = engine.chapter
+            position.fraction = max(0, min(0.999, engine.chapterFraction))
         }
+        store.recordReadingPosition(bookID, position: position, progress: progress,
+                                    hardcoverAccount: HardcoverClient.shared.user?.id)
         lastSaved = Date()
     }
 

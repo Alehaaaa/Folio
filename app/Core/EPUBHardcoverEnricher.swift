@@ -22,7 +22,7 @@ enum EPUBHardcoverEnricher {
     static func apply(in extractedRoot: URL, book: HCBook, coverData: Data?, extras: EPUBMetadataExtras = .init()) throws {
         let fileManager = FileManager.default
         guard let container = EPUBPackage.xml(extractedRoot.appendingPathComponent("META-INF/container.xml")),
-              let packagePath = first(container, "//*[local-name()='rootfile']")?.attribute(forName: "full-path")?.stringValue,
+              let packagePath = first(container, "//*[local-name()='rootfile']")?.folioAttribute("full-path")?.stringValue,
               !packagePath.isEmpty else {
             throw failure("The EPUB has no valid package manifest.")
         }
@@ -52,7 +52,7 @@ enum EPUBHardcoverEnricher {
             setText(book.authors, localName: "creator", metadata: metadata)
             let creators = all(metadata, "./*[local-name()='creator']")
             for duplicate in creators.dropFirst() {
-                if let oldID = duplicate.attribute(forName: "id")?.stringValue {
+                if let oldID = duplicate.folioAttribute("id")?.stringValue {
                     for refinement in all(metadata, "./*[local-name()='meta']")
                     where refinement.attribute(forName: "refines")?.stringValue == "#\(oldID)" {
                         refinement.detach()
@@ -93,40 +93,40 @@ enum EPUBHardcoverEnricher {
             try coverData.write(to: coverURL, options: .atomic)
 
             let newID = "folio-hardcover-cover-\(book.id)"
-            let epub3 = (package.attribute(forName: "version")?.stringValue ?? "2").hasPrefix("3")
+            let epub3 = (package.folioAttribute("version")?.stringValue ?? "2").hasPrefix("3")
             let items = all(manifest, "./*[local-name()='item']")
             for item in items {
-                let properties = (item.attribute(forName: "properties")?.stringValue ?? "")
+                let properties = (item.folioAttribute("properties")?.stringValue ?? "")
                     .split(whereSeparator: \.isWhitespace).map(String.init)
                 if properties.contains("cover-image") {
                     let remaining = properties.filter { $0 != "cover-image" }
-                    if remaining.isEmpty { item.removeAttribute(forName: "properties") }
-                    else { item.setAttributesWith(["properties": remaining.joined(separator: " ")]) }
+                    if remaining.isEmpty { item.folioAttribute("properties")?.detach() }
+                    else { item.folioSetAttribute("properties", value: remaining.joined(separator: " ")) }
                 }
             }
 
             let coverItem: XMLElement
-            if let existing = items.first(where: { $0.attribute(forName: "id")?.stringValue == newID }) {
+            if let existing = items.first(where: { $0.folioAttribute("id")?.stringValue == newID }) {
                 coverItem = existing
             } else {
                 coverItem = XMLElement(name: "item")
                 manifest.addChild(coverItem)
             }
-            coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "id", stringValue: newID)))
-            coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "href", stringValue: name)))
-            coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "media-type", stringValue: "image/png")))
+            coverItem.folioSetAttribute("id", value: newID)
+            coverItem.folioSetAttribute("href", value: name)
+            coverItem.folioSetAttribute("media-type", value: "image/png")
             if epub3 {
-                coverItem.addAttribute(xmlNode(XMLNode.attribute(withName: "properties", stringValue: "cover-image")))
+                coverItem.folioSetAttribute("properties", value: "cover-image")
             }
 
             if let meta = all(metadata, "./*[local-name()='meta']").first(where: {
-                $0.attribute(forName: "name")?.stringValue?.lowercased() == "cover"
+                $0.folioAttribute("name")?.stringValue?.lowercased() == "cover"
             }) {
-                meta.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: newID)))
+                meta.folioSetAttribute("content", value: newID)
             } else if !epub3 {
                 let meta = XMLElement(name: "meta")
-                meta.addAttribute(xmlNode(XMLNode.attribute(withName: "name", stringValue: "cover")))
-                meta.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: newID)))
+                meta.folioSetAttribute("name", value: "cover")
+                meta.folioSetAttribute("content", value: newID)
                 metadata.addChild(meta)
             }
         }
@@ -154,13 +154,13 @@ enum EPUBHardcoverEnricher {
     /// Calibre-style <meta name="…" content="…"/>, which readers and Calibre both understand.
     private static func setMeta(_ name: String, _ content: String, metadata: XMLElement) {
         if let existing = all(metadata, "./*[local-name()='meta']").first(where: {
-            $0.attribute(forName: "name")?.stringValue == name
+            $0.folioAttribute("name")?.stringValue == name
         }) {
-            existing.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: content)))
+            existing.folioSetAttribute("content", value: content)
         } else {
             let meta = XMLElement(name: "meta")
-            meta.addAttribute(xmlNode(XMLNode.attribute(withName: "name", stringValue: name)))
-            meta.addAttribute(xmlNode(XMLNode.attribute(withName: "content", stringValue: content)))
+            meta.folioSetAttribute("name", value: name)
+            meta.folioSetAttribute("content", value: content)
             metadata.addChild(meta)
         }
     }
@@ -175,5 +175,19 @@ enum EPUBHardcoverEnricher {
 
     private static func failure(_ message: String) -> NSError {
         NSError(domain: "Folio", code: 46, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+}
+
+private extension XMLElement {
+    func folioAttribute(_ name: String) -> XMLNode? {
+        attributes?.first { $0.name == name || $0.localName == name }
+    }
+
+    func folioSetAttribute(_ name: String, value: String) {
+        if let node = folioAttribute(name) {
+            node.stringValue = value
+        } else if let node = XMLNode.attribute(withName: name, stringValue: value) as? XMLNode {
+            addAttribute(node)
+        }
     }
 }

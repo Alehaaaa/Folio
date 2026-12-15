@@ -13,9 +13,9 @@ import Foundation
 // Library's -N work ids), so they never pass for an Open Library work.
 
 enum FolioGoogleBooks {
-    static let idBase = -1_000_000_000_000
+    static let idBase = FolioCatalogWorkID.googleLegacyBase
 
-    static func isGoogle(_ book: HCBook) -> Bool { book.id <= idBase }
+    static func isGoogle(_ book: HCBook) -> Bool { FolioCatalogWorkID(legacyID: book.id)?.isGoogle == true }
 
     /// A stable Folio id for a Google Books volume id.
     static func id(volume: String) -> Int {

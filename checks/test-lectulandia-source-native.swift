@@ -24,7 +24,10 @@ final class LibraryStore {
     static let shared = LibraryStore()
     let baseDir = FileManager.default.temporaryDirectory.appendingPathComponent(
         "folio-lectulandia-native-\(UUID().uuidString)", isDirectory: true)
-    func importBook(_ file: URL, author: String? = nil) async throws -> UUID {
+    func importBook(_ file: URL, author: String? = nil,
+                    validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil,
+                    hardcoverCover: (id: Int, url: URL)? = nil,
+                    verifiedHardcover: (id: Int, pages: Int?)? = nil) async throws -> UUID {
         throw ExtensionError(message: "Native source smoke never imports library books")
     }
 }

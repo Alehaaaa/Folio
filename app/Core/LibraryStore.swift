@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import SwiftUI
 import Observation
 import PDFKit
@@ -214,7 +215,10 @@ final class LibraryStore {
     }
 
     /// Adds one file to the library and returns the new book's id.
-    func importBook(_ url: URL, author fallbackAuthor: String? = nil) async throws -> UUID {
+    func importBook(_ url: URL, author fallbackAuthor: String? = nil,
+                    validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil,
+                    hardcoverCover: (id: Int, url: URL)? = nil,
+                    verifiedHardcover: (id: Int, pages: Int?)? = nil) async throws -> UUID {
         guard let format = BookFormat.from(url: url) else {
             throw NSError(domain: "Folio", code: 6, userInfo: [NSLocalizedDescriptionKey: "\(url.lastPathComponent) isn't a format Folio can read."])
         }
@@ -235,7 +239,15 @@ final class LibraryStore {
         let dest = filesDir.appendingPathComponent(fileName)
         let extracted = extractedDir.appendingPathComponent(id.uuidString, isDirectory: true)
         let covers = coversDir
-        let meta = try await Task.detached(priority: .userInitiated) { () throws -> Meta in
+        var committed = false
+        defer {
+            if !committed {
+                for path in [dest, extracted, covers.appendingPathComponent(id.uuidString + ".png")] {
+                    try? FileManager.default.removeItem(at: path)
+                }
+            }
+        }
+        var meta = try await Task.detached(priority: .userInitiated) { () throws -> Meta in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
@@ -267,13 +279,28 @@ final class LibraryStore {
                 } else {
                     try FileManager.default.copyItem(at: url, to: dest)
                 }
-                return try Self.prepare(format: format, file: dest, extracted: extracted, covers: covers, id: id, fallbackTitle: url.deletingPathExtension().lastPathComponent)
+                return try Self.prepare(format: format, file: dest, extracted: extracted, covers: covers, id: id,
+                                        fallbackTitle: url.deletingPathExtension().lastPathComponent,
+                                        validateEPUB: validateEPUB)
             } catch {
                 try? FileManager.default.removeItem(at: dest)
                 try? FileManager.default.removeItem(at: extracted)
                 throw error
             }
         }.value
+        try Task.checkCancellation()
+        if format == .epub, let hardcoverCover, hardcoverCover.id > 0,
+           let png = try? await Self.downloadCoverPNG(hardcoverCover.url, timeout: 8) {
+            try Task.checkCancellation()
+            // Work on a second copy. A bad cover or package leaves the verified
+            // original ready to import, and never touches an existing library copy.
+            let replacementCover = await Task.detached(priority: .utility) {
+                Self.embedImportedCover(png, bookID: hardcoverCover.id, file: dest,
+                                        extracted: extracted, coverDirectory: covers, localID: id)
+            }.value
+            if let replacementCover { meta.cover = replacementCover }
+        }
+        try Task.checkCancellation()
         let author = meta.author.isEmpty ? (fallbackAuthor ?? "") : meta.author
         var b = LocalBook(id: id, title: meta.title, author: author, format: format, fileName: fileName)
         b.coverFileName = meta.cover
@@ -297,9 +324,15 @@ final class LibraryStore {
             b.hardcoverPages = earlier.hardcoverPages
             b.hardcoverSlug = earlier.hardcoverSlug
         }
+        if let verifiedHardcover {
+            if b.hardcoverBookID != verifiedHardcover.id { b.hardcoverEditionID = nil }
+            b.hardcoverBookID = verifiedHardcover.id
+            b.hardcoverPages = verifiedHardcover.pages ?? b.hardcoverPages
+        }
         data.books.append(b)
+        committed = true
         save()
-        if format == .epub { enqueueAutoLink(id) }
+        if format == .epub, verifiedHardcover == nil { enqueueAutoLink(id) }
         return id
     }
 
@@ -457,6 +490,7 @@ final class LibraryStore {
         update(id) {
             $0.progress = min(0.995, Double(read) / Double(total))
             $0.syncedProgressPages = read
+            $0.hardcoverProgressOwnerID = nil // imported progress is not an outgoing local edit
             if $0.status == .none || $0.status == .wantToRead { $0.status = .reading }
         }
     }
@@ -724,7 +758,7 @@ final class LibraryStore {
     }
 
     /// Downloads a cover and normalizes it to PNG, or throws without touching anything.
-    nonisolated static func downloadCoverPNG(_ coverURL: URL) async throws -> Data {
+    nonisolated static func downloadCoverPNG(_ coverURL: URL, timeout: TimeInterval = 25) async throws -> Data {
         // A cover the reader picked from Files was copied into the app first.
         if coverURL.isFileURL {
             guard let bytes = try? Data(contentsOf: coverURL), bytes.count <= 30_000_000,
@@ -738,7 +772,7 @@ final class LibraryStore {
             throw NSError(domain: "Folio", code: 42, userInfo: [NSLocalizedDescriptionKey: "The cover address is not secure."])
         }
         var request = URLRequest(url: coverURL)
-        request.timeoutInterval = 25
+        request.timeoutInterval = timeout
         let (bytes, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),
@@ -824,13 +858,52 @@ final class LibraryStore {
         }.value
     }
 
+    /// The file isn't registered in Library yet. Build and verify a second copy,
+    /// and only then replace the staged EPUB and its display thumbnail.
+    nonisolated private static func embedImportedCover(_ png: Data, bookID: Int, file: URL,
+                                                       extracted: URL, coverDirectory: URL,
+                                                       localID: UUID) -> String? {
+        let fm = FileManager.default
+        let candidate = file.deletingLastPathComponent().appendingPathComponent(".cover-\(UUID().uuidString)", isDirectory: true)
+        let expanded = candidate.appendingPathComponent("Expanded", isDirectory: true)
+        let verified = candidate.appendingPathComponent("Verified", isDirectory: true)
+        let archive = candidate.appendingPathComponent("covered.epub")
+        let name = localID.uuidString + ".png"
+        let thumb = coverDirectory.appendingPathComponent(name)
+        defer { try? fm.removeItem(at: candidate) }
+        do {
+            try fm.createDirectory(at: candidate, withIntermediateDirectories: true)
+            try fm.copyItem(at: extracted, to: expanded)
+            let artworkOnly = HCBook(id: bookID, title: "", authors: "", imageURL: nil, year: nil,
+                                     pages: nil, rating: nil, ratingsCount: nil, description: nil, slug: nil)
+            try EPUBHardcoverEnricher.apply(in: expanded, book: artworkOnly, coverData: png)
+            try Unzip.packageEPUBFolder(expanded, to: archive)
+            try Unzip.extract(archive, to: verified)
+            let package = try EPUBPackage.load(root: verified)
+            guard !package.content.chapters.isEmpty, let cover = package.coverURL,
+                  try Data(contentsOf: cover) == png else { return nil }
+            // Both paths are on the same volume. On failure rename leaves the
+            // original staged EPUB intact; it never exposes a partial archive.
+            guard rename(archive.path, file.path) == 0 else { return nil }
+            try? fm.removeItem(at: extracted)
+            try? fm.moveItem(at: verified, to: extracted)
+            try? png.write(to: thumb, options: .atomic)
+            return fm.fileExists(atPath: thumb.path) ? name : nil
+        } catch {
+            FolioLog.log("Kept the source EPUB cover; Hardcover artwork could not be embedded.", "download")
+            return nil
+        }
+    }
+
     struct Meta: Sendable {
         var title: String; var author: String; var cover: String?; var series: String? = nil; var seriesIndex: Double? = nil; var isbn: String? = nil
         var language: String? = nil; var summary: String? = nil; var publisher: String? = nil; var publishedYear: Int? = nil
         var filePages: Int? = nil
     }
 
-    nonisolated static func prepare(format: BookFormat, file: URL, extracted: URL, covers: URL, id: UUID, fallbackTitle: String) throws -> Meta {
+    nonisolated static func prepare(format: BookFormat, file: URL, extracted: URL, covers: URL, id: UUID,
+                                    fallbackTitle: String,
+                                    validateEPUB: (@Sendable (String, String, String?) throws -> Void)? = nil) throws -> Meta {
         let fm = FileManager.default
         var meta = Meta(title: fallbackTitle, author: "", cover: nil)
         func saveCover(_ data: Data?) {
@@ -842,6 +915,7 @@ final class LibraryStore {
         case .epub:
             try Unzip.extract(file, to: extracted)
             let pkg = try EPUBPackage.load(root: extracted)
+            try validateEPUB?(pkg.title, pkg.author, pkg.language)
             if !pkg.title.isEmpty { meta.title = pkg.title }
             meta.author = pkg.author
             meta.series = pkg.series
@@ -906,13 +980,52 @@ final class LibraryStore {
         return meta
     }
 
-    /// Everything the web reader needs for a non-PDF book.
+    /// Open a native reader only after it has successfully loaded its content.
+    func beginReading(_ id: UUID) {
+        update(id) {
+            $0.lastOpenedAt = Date()
+            if $0.status == .none || $0.status == .wantToRead { $0.status = .reading }
+        }
+    }
+
+    /// A single local command for iOS, Mac, Readium and the details slider.
+    func recordReadingPosition(_ id: UUID, position: ReadingPosition? = nil, progress: Double,
+                               hardcoverAccount: Int?) {
+        guard let current = book(id), progress.isFinite else { return }
+        let value = min(1, max(0, progress))
+        let next = position ?? current.position
+        let nextProgress = current.status == .finished ? current.progress : value
+        guard next != current.position || abs(nextProgress - current.progress) > 0.000001 else { return }
+        update(id) {
+            if $0.hardcoverProgressOwnerID != hardcoverAccount { $0.syncedProgressPages = nil }
+            $0.position = next
+            $0.progress = nextProgress
+            $0.hardcoverProgressOwnerID = hardcoverAccount
+        }
+    }
+
+    /// All file access is owned by the same off-main reader cache for both shells.
+    func preparedWebContent(_ book: LocalBook) async throws -> WebContent {
+        let content = try await ReaderContentCache.shared.load(
+            file: fileURL(book), root: extractedURL(book), covers: coversDir,
+            id: book.id, title: book.title, format: book.format)
+        try Task.checkCancellation()
+        guard self.book(book.id)?.fileName == book.fileName else { throw CancellationError() }
+        return content
+    }
+
+    /// Kobo's existing synchronous bridge. Reader screens use preparedWebContent.
     func webContent(_ b: LocalBook) throws -> WebContent {
-        let root = extractedURL(b)
-        switch b.format {
+        try Self.makeWebContent(file: fileURL(b), root: extractedURL(b), covers: coversDir,
+                                id: b.id, title: b.title, format: b.format)
+    }
+
+    nonisolated fileprivate static func makeWebContent(file: URL, root: URL, covers: URL,
+                                                        id: UUID, title: String, format: BookFormat) throws -> WebContent {
+        switch format {
         case .epub:
             if !FileManager.default.fileExists(atPath: root.appendingPathComponent("META-INF/container.xml").path) {
-                try Unzip.extract(fileURL(b), to: root)
+                try Unzip.extract(file, to: root)
             }
             return try EPUBPackage.load(root: root).content
         case .pdf:
@@ -920,9 +1033,10 @@ final class LibraryStore {
         default:
             let index = root.appendingPathComponent("folio-index.html")
             if !FileManager.default.fileExists(atPath: index.path) {
-                _ = try Self.prepare(format: b.format, file: fileURL(b), extracted: root, covers: coversDir, id: b.id, fallbackTitle: b.title)
+                _ = try Self.prepare(format: format, file: file, extracted: root, covers: covers, id: id, fallbackTitle: title)
             }
-            return WebContent(root: root, chapters: [index], chapterSizes: [1], toc: [TOCEntry(title: b.title, level: 0, chapter: 0)], isComic: b.format == .comic, rtl: false)
+            return WebContent(root: root, chapters: [index], chapterSizes: [1],
+                              toc: [TOCEntry(title: title, level: 0, chapter: 0)], isComic: format == .comic, rtl: false)
         }
     }
 
@@ -1205,4 +1319,40 @@ final class LibraryStore {
     }
 
 
+}
+
+
+/// Bounded reader-preparation cache. Its executor serializes cold parsing for
+/// one copy, and library writes can still run on the main actor independently.
+private actor ReaderContentCache {
+    static let shared = ReaderContentCache()
+
+    struct Revision: Equatable {
+        let file: URL
+        let modifiedAt: Date?
+        let bytes: Int?
+        let title: String
+    }
+
+    private var entries: [UUID: (revision: Revision, content: WebContent)] = [:]
+    private var order: [UUID] = []
+
+    func load(file: URL, root: URL, covers: URL, id: UUID, title: String, format: BookFormat) throws -> WebContent {
+        try Task.checkCancellation()
+        let values = try file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let revision = Revision(file: file, modifiedAt: values.contentModificationDate, bytes: values.fileSize, title: title)
+        order.removeAll { $0 == id }
+        if let hit = entries[id], hit.revision == revision,
+           let first = hit.content.chapters.first, FileManager.default.fileExists(atPath: first.path) {
+            order.append(id)
+            return hit.content
+        }
+        entries[id] = nil
+        let content = try LibraryStore.makeWebContent(file: file, root: root, covers: covers, id: id, title: title, format: format)
+        try Task.checkCancellation()
+        entries[id] = (revision, content)
+        order.append(id)
+        if order.count > 6 { entries.removeValue(forKey: order.removeFirst()) }
+        return content
+    }
 }
