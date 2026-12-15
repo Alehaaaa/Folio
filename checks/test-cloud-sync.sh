@@ -41,4 +41,5 @@ SWIFT
   swiftc -O -o "$TMP/live" "$ROOT/app/Core/CloudSyncCore.swift" "$TMP/main.swift"
   "$TMP/live"
 fi
+bash "$ROOT/checks/test-folio-log-regressions.sh"
 echo "All Folio Sync checks passed"

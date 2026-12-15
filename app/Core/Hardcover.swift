@@ -644,8 +644,18 @@ final class HardcoverClient {
     /// shelves, Discover genres and the read filter each time, and those repeats
     /// used to queue 10-28 s behind each other on the rate limit. Any write
     /// starts a new generation, so a changed shelf is always read again.
-    @ObservationIgnored private var recentReads: [ReadKey: (saved: Date, json: JSON)] = [:]
-    private static let recentReadLifetime: TimeInterval = 20
+    @ObservationIgnored private var recentReads: [ReadKey: (expires: Date, json: JSON)] = [:]
+
+    nonisolated static func recentReadLifetime(_ operation: String) -> TimeInterval {
+        let name = operation.dropFirst(6).prefix(while: { $0.isLetter || $0.isNumber || $0 == "_" })
+        switch name {
+        case "Picks", "Releases", "TrendingDays", "TrendingBooks", "BookExtras", "BookEditionsCount", "CandidateSeries":
+            // Same arguments and account; catalogue metadata doesn't change on a tab switch.
+            return 120
+        default:
+            return 20
+        }
+    }
     private struct EditionKey: Hashable {
         let work: Int
         let language: String
@@ -775,7 +785,7 @@ final class HardcoverClient {
 
         let key = ReadKey(token: token, body: body, generation: readGeneration)
         let now = Date()
-        if let recent = recentReads[key], now.timeIntervalSince(recent.saved) < Self.recentReadLifetime {
+        if let recent = recentReads[key], recent.expires > now {
             return recent.json
         }
         if let pending = activeReads[key] {
@@ -787,9 +797,13 @@ final class HardcoverClient {
         activeReads[key] = pending
         defer { activeReads[key] = nil }
         let result = try await pending.value
-        if key.generation == readGeneration {
-            recentReads = recentReads.filter { $0.key.generation == readGeneration && now.timeIntervalSince($0.value.saved) < Self.recentReadLifetime }
-            if recentReads.count < 40 { recentReads[key] = (Date(), result) }
+        if key.generation == readGeneration, self.token == token {
+            let finished = Date()
+            recentReads = recentReads.filter { $0.key.generation == readGeneration && $0.key.token == token && $0.value.expires > finished }
+            if recentReads.count >= 40, let firstToExpire = recentReads.min(by: { $0.value.expires < $1.value.expires })?.key {
+                recentReads.removeValue(forKey: firstToExpire)
+            }
+            recentReads[key] = (finished.addingTimeInterval(Self.recentReadLifetime(operation)), result)
         }
         try Task.checkCancellation()
         return result

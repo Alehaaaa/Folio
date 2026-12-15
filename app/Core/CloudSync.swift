@@ -32,6 +32,21 @@ enum FolioSyncedValues {
     }
 }
 
+// MARK: - Automatic retry policy
+
+struct CloudSyncRetry {
+    private(set) var failures = 0
+    private(set) var nextAttempt = Date.distantPast
+
+    mutating func recordFailure(at now: Date, minimumDelay: TimeInterval = 0) {
+        failures = min(failures + 1, 5)
+        let delay = min(180, 15 * pow(2, Double(failures - 1)))
+        nextAttempt = now.addingTimeInterval(max(minimumDelay, delay))
+    }
+
+    mutating func reset() { self = Self() }
+}
+
 // MARK: - Engine
 
 @Observable
@@ -60,7 +75,15 @@ final class FolioCloudSync {
     var isEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey)
-            if isEnabled { requestSync(after: 0) }
+            if oldValue != isEnabled { configurationRevision &+= 1 }
+            if isEnabled {
+                retry.reset()
+                requestSync(after: 0)
+            } else {
+                pending?.cancel()
+                pending = nil
+                followUp = false
+            }
         }
     }
     private(set) var code: String
@@ -101,6 +124,8 @@ final class FolioCloudSync {
     func useFolioServer() { switchBackend(.folio) }
 
     private func switchBackend(_ next: Backend) {
+        configurationRevision &+= 1
+        retry.reset()
         guard next != backend else { requestSync(after: 0); return }
         backend = next
         UserDefaults.standard.set(next.rawValue, forKey: Self.backendKey)
@@ -133,6 +158,9 @@ final class FolioCloudSync {
     @ObservationIgnored private var state: CloudSyncState
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var retry = CloudSyncRetry()
+    @ObservationIgnored private var configurationRevision = 0
+    @ObservationIgnored private var followUp = false
     @ObservationIgnored private var lastPushed: CloudSyncDeviceDoc?
     @ObservationIgnored private var lastPushAt = Date.distantPast
     @ObservationIgnored private var started = false
@@ -199,7 +227,7 @@ final class FolioCloudSync {
             while !Task.isCancelled {
                 let wait: UInt64 = (self?.transfersPending ?? false) ? 4 : 15
                 try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
-                await self?.syncNow()
+                await self?.syncNow(automatic: true, queueIfBusy: false)
             }
         }
     }
@@ -207,6 +235,7 @@ final class FolioCloudSync {
     /// Joins another device's sync code; this device's books merge into it.
     func join(_ raw: String) -> Bool {
         guard let c = CloudSyncMerge.normalizedCode(raw) else { return false }
+        configurationRevision &+= 1
         code = c
         UserDefaults.standard.set(c, forKey: Self.codeKey)
         lastPushed = nil
@@ -218,6 +247,8 @@ final class FolioCloudSync {
 
     /// Leaves the shared code for a fresh one of this device's own.
     func resetCode() {
+        configurationRevision &+= 1
+        retry.reset()
         code = CloudSyncMerge.newCode()
         UserDefaults.standard.set(code, forKey: Self.codeKey)
         lastPushed = nil
@@ -241,7 +272,7 @@ final class FolioCloudSync {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             guard let self else { return }
             self.checkingSettings = false
-            guard self.pending == nil, !self.syncing else { return }
+            guard self.pending == nil else { return }
             let now = FolioSyncedValues.current()
             let stamps = self.state.valueStamps ?? [:]
             guard now.contains(where: { stamps[$0.key]?.fingerprint != $0.value }) else { return }
@@ -251,13 +282,19 @@ final class FolioCloudSync {
     @ObservationIgnored private var checkingSettings = false
 
     func requestSync(after seconds: Double) {
+        guard isEnabled else { return }
         pending?.cancel()
         pending = Task { [weak self] in
-            if seconds > 0 { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
-            guard !Task.isCancelled else { return }
-            self?.pending = nil
-            await self?.syncNow()
+            if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
+            guard !Task.isCancelled, let self else { return }
+            self.pending = nil
+            await self.syncNow(automatic: true)
         }
+    }
+
+    func networkRestored() {
+        retry.reset()
+        requestSync(after: 1)
     }
 
     func readerOpened(_ id: UUID) { openBooks.insert(id) }
@@ -270,13 +307,26 @@ final class FolioCloudSync {
 
     // MARK: One round
 
-    func syncNow() async {
-        // Offline, a round could only fail; the connection coming back starts one.
-        guard isEnabled, !syncing, FolioNetworkStatus.shared.isOnline else { return }
+    func syncNow(automatic: Bool = false, queueIfBusy: Bool = true) async {
+        // The periodic check need not schedule an extra round. A save or an
+        // explicit request during an in-flight round must not get lost.
+        guard isEnabled, FolioNetworkStatus.shared.isOnline else { return }
+        if syncing {
+            if queueIfBusy { followUp = true }
+            return
+        }
+        guard !automatic || Date() >= retry.nextAttempt else { return }
         syncing = true
-        defer { syncing = false }
+        defer {
+            syncing = false
+            if followUp {
+                followUp = false
+                if pending == nil { requestSync(after: 1) }
+            }
+        }
         let store = LibraryStore.shared
         let code = code
+        let revision = configurationRevision
         let url = Self.store.appendingPathComponent(CloudSyncBox.slot(for: code))
         do {
             dav = configuredDAV
@@ -284,8 +334,10 @@ final class FolioCloudSync {
                 throw NSError(domain: "Folio", code: 61, userInfo: [NSLocalizedDescriptionKey: "Set up your WebDAV server"])
             }
             let channel = try await loadChannel(url, code: code)
+            guard configurationRevision == revision, !Task.isCancelled else { return }
             giveSyncKeys(store)
             await refreshFileIDs(store)
+            guard configurationRevision == revision, !Task.isCancelled else { return }
             let local = CloudSyncMerge.stamp(store.books.map { ($0.id, Self.record($0, store)) }, state: &state, now: Date())
             let peerDocs = channel.devices.filter { $0.key != state.deviceID }.map(\.value)
             trimSkips(store)
@@ -344,11 +396,15 @@ final class FolioCloudSync {
             if !(channel.devices[state.deviceID].map { $0.sameContent(as: mine) } ?? false) {
                 // The whole document is rewritten, so read it again just
                 // before, to keep what other devices wrote in the meantime.
-                var latest = (try? await loadChannel(url, code: code)) ?? channel
+                var latest = try await loadChannel(url, code: code)
+                guard configurationRevision == revision, !Task.isCancelled else { return }
+                // A missing second read must not erase a channel just observed.
+                guard !latest.devices.isEmpty || channel.devices.isEmpty else { throw ServerError(status: -1) }
                 latest.devices[state.deviceID] = mine
                 let cutoff = Date().addingTimeInterval(-180 * 24 * 3600)
                 latest.devices = latest.devices.filter { $0.key == state.deviceID || $0.value.savedAt > cutoff }
                 try await saveChannel(latest, url, code: code)
+                guard configurationRevision == revision, !Task.isCancelled else { return }
                 lastPushed = mine
                 lastPushAt = Date()
             }
@@ -358,6 +414,7 @@ final class FolioCloudSync {
             saveState()
             lastSync = Date()
             lastError = nil
+            retry.reset()
             if applied > 0 { FolioLog.log("Folio Sync: updated \(applied) book(s) from another device", "sync") }
 
             // Files come after the small document is out, so progress, details
@@ -383,7 +440,29 @@ final class FolioCloudSync {
             transfersPending = owed || (state.wants?.isEmpty == false && someoneAround)
             if coversSent || (state.offers ?? [:]) != offersBefore { requestSync(after: 1) }
         } catch {
-            lastError = error is URLError ? "Offline" : error.localizedDescription
+            guard configurationRevision == revision, !Task.isCancelled, !(error is CancellationError),
+                  (error as? URLError)?.code != .cancelled else { return }
+            let message: String
+            var minimumDelay: TimeInterval = 0
+            if let network = error as? URLError {
+                switch network.code {
+                case .notConnectedToInternet: message = String(localized: "Offline")
+                case .timedOut: message = String(localized: "The sync server took too long to respond.")
+                case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+                     .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+                     .clientCertificateRequired:
+                    message = String(localized: "Couldn't establish a secure connection to the sync server.")
+                    minimumDelay = 60
+                default: message = String(localized: "Couldn't reach the sync server.")
+                }
+            } else {
+                message = error.localizedDescription
+                if let failure = error as? FolioWebDAV.Failure, [401, 403].contains(failure.status) {
+                    minimumDelay = 180
+                }
+            }
+            retry.recordFailure(at: Date(), minimumDelay: minimumDelay)
+            lastError = message
             FolioLog.log("Folio Sync failed: \(error.localizedDescription)", "sync")
         }
     }
@@ -1183,7 +1262,11 @@ final class FolioCloudSync {
     struct ServerError: LocalizedError {
         let status: Int
         var errorDescription: String? {
-            status == 413 ? "Library too large to sync" : "Sync unavailable (\(status))"
+            switch status {
+            case 413: String(localized: "Library too large to sync")
+            case -1: String(localized: "The sync server returned unreadable data. Your library was not overwritten.")
+            default: "Sync unavailable (\(status))"
+            }
         }
     }
 
@@ -1199,13 +1282,11 @@ final class FolioCloudSync {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 { return CloudSyncChannel() }
         guard status == 200 else { throw ServerError(status: status) }
-        do {
-            return try CloudSyncBox.open(String(decoding: data, as: UTF8.self), code: code)
-        } catch {
-            // Unreadable (a write cut short): start the document over.
-            FolioLog.log("Folio Sync: the synced document was unreadable, rewriting it", "sync")
-            return CloudSyncChannel()
+        // An unreadable reply is not an empty library. Never overwrite it.
+        guard let channel = try? CloudSyncBox.open(String(decoding: data, as: UTF8.self), code: code) else {
+            throw ServerError(status: -1)
         }
+        return channel
     }
 
     nonisolated static func putText(_ text: String, slot: String) async throws {

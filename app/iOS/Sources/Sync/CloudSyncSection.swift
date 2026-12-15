@@ -183,11 +183,11 @@ private struct FolioCloudSyncLifecycle: ViewModifier {
             UIApplication.shared.endBackgroundTask(task)
         }
         Task {
-            await FolioCloudSync.shared.syncNow()
+            await FolioCloudSync.shared.syncNow(automatic: true)
             UIApplication.shared.endBackgroundTask(task)
         }
         #else
-        Task { await FolioCloudSync.shared.syncNow() }
+        Task { await FolioCloudSync.shared.syncNow(automatic: true) }
         #endif
     }
 }

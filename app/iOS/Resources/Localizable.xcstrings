@@ -2913,6 +2913,50 @@
         }
       }
     },
+    "Couldn't establish a secure connection to the sync server.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No s’ha pogut establir una connexió segura amb el servidor de sincronització."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido establecer una conexión segura con el servidor de sincronización."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’établir une connexion sécurisée avec le serveur de synchronisation."
+          }
+        }
+      }
+    },
+    "Couldn't reach the sync server.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No s’ha pogut contactar amb el servidor de sincronització."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido contactar con el servidor de sincronización."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de joindre le serveur de synchronisation."
+          }
+        }
+      }
+    },
     "Cover": {
       "localizations": {
         "ca": {
@@ -5641,6 +5685,28 @@
         }
       }
     },
+    "Library too large to sync": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biblioteca és massa gran per sincronitzar-la"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biblioteca es demasiado grande para sincronizarla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bibliothèque est trop volumineuse pour être synchronisée"
+          }
+        }
+      }
+    },
     "LibraryThing couldn't add the book to your library.": {
       "localizations": {
         "ca": {
@@ -7111,6 +7177,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Désactivé"
+          }
+        }
+      }
+    },
+    "Offline": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sense connexió"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hors ligne"
           }
         }
       }
@@ -11225,6 +11313,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Le fichier d'origine est conservé dans Sauvegardes EPUB."
+          }
+        }
+      }
+    },
+    "The sync server returned unreadable data. Your library was not overwritten.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de sincronització ha enviat dades il·legibles. No s’ha sobreescrit la biblioteca."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de sincronización ha devuelto datos ilegibles. No se ha sobrescrito la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur de synchronisation a renvoyé des données illisibles. Votre bibliothèque n’a pas été écrasée."
+          }
+        }
+      }
+    },
+    "The sync server took too long to respond.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de sincronització ha trigat massa a respondre."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de sincronización ha tardado demasiado en responder."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur de synchronisation a mis trop de temps à répondre."
           }
         }
       }

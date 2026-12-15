@@ -530,6 +530,15 @@ final class DownloadQueue {
         }
     }
 
+    /// Display names only; details are already written to the activity log.
+    nonisolated static func unavailableCatalogues(_ problems: [String]) -> [String] {
+        Set(problems.compactMap { problem -> String? in
+            guard let separator = problem.range(of: ": ") else { return nil }
+            let name = String(problem[..<separator.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : name
+        }).sorted()
+    }
+
     /// "A, B and C".
     static func list(_ names: [String]) -> String {
         guard names.count > 1 else { return names.first ?? "" }
@@ -811,16 +820,19 @@ final class DownloadQueue {
             if connectionFailure {
                 append(id, "Source network failure: DNS, TLS, lost connection or timeout occurred before an EPUB edition could be verified. Check the source in Safari on this device; review network and DNS/VPN settings if it fails there too.")
             }
-            // Some sources searched and simply don't have it: say so plainly,
-            // rather than blaming the network for the ones that failed.
-            let unreachable = Set(names.problems.compactMap { $0.components(separatedBy: ":").first })
-                .subtracting(names.searched).sorted()
-            if names.copies.isEmpty, !names.searched.isEmpty, !inaccessible {
-                var reason = "Not found on \(Self.list(names.searched))."
-                if !unreachable.isEmpty {
-                    reason += " \(Self.list(unreachable)) couldn't be reached from this network."
+            // Do not call a search conclusive if a provider failed even once:
+            // a source can answer one title variant and reject the other.
+            let unavailable = Self.unavailableCatalogues(names.problems)
+            if !unavailable.isEmpty, !inaccessible {
+                if names.searched.isEmpty, connectionFailure {
+                    fail(id, reason: "Couldn't reach \(Self.list(unavailable)). No EPUB availability or language could be verified. Check your connection or try again later.")
+                } else {
+                    fail(id, reason: "Couldn't finish checking \(Self.list(unavailable)). No matching \(language) EPUB was verified. Try again later or choose a source manually.")
                 }
-                fail(id, reason: reason)
+                return
+            }
+            if names.copies.isEmpty, !names.searched.isEmpty, !inaccessible {
+                fail(id, reason: "Not found on \(Self.list(names.searched)).")
                 return
             }
             fail(id, reason: noLanguage

@@ -50,10 +50,11 @@ struct FolioWebDAV: Sendable {
         let status: Int
         var errorDescription: String? {
             switch status {
-            case 401, 403: "The WebDAV server refused the user name or password"
+            case 401: "The WebDAV server refused the user name or password"
+            case 403: "The WebDAV server denied access. Check folder permissions and credentials."
             case 404: "The WebDAV folder wasn't found"
             case 507: "The WebDAV server is full"
-            case -1: "The WebDAV server sent back an unreadable library, retrying"
+            case -1: "The WebDAV server returned unreadable data. Your library was not overwritten."
             default: "WebDAV unavailable (\(status))"
             }
         }
@@ -134,38 +135,21 @@ struct FolioWebDAV: Sendable {
         let (body, response) = try await Self.session.data(for: r)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 304, let cached { return cached.channel }
-        if status == 404 { return CloudSyncChannel() }
-        guard (200..<300).contains(status) else { throw Failure(status: status) }
-        let etag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
-        guard !body.isEmpty else { return CloudSyncChannel() }
-        do {
-            let channel = try JSONDecoder.folioSync.decode(CloudSyncChannel.self, from: body)
-            Self.cache.set(address, etag.map { (etag: $0, channel: channel) })
-            Self.unreadable.set(address, 0)
-            return channel
-        } catch {
-            // Some servers (pCloud) now and then answer 200 with an error page
-            // or a cut-off body. Rewriting the document then would wipe every
-            // other device's entry, so this round fails and the next one reads
-            // again. Only a document unreadable many times in a row is replaced.
-            let misses = (Self.unreadable.get(address) ?? 0) + 1
-            Self.unreadable.set(address, misses)
-            guard misses >= 6 else {
-                FolioLog.log("Folio Sync: the WebDAV document came back unreadable (\(body.count) bytes), trying again", "sync")
-                throw Failure(status: -1)
-            }
-            Self.unreadable.set(address, 0)
-            FolioLog.log("Folio Sync: the WebDAV document stayed unreadable, rewriting it", "sync")
+        if status == 404 {
+            Self.cache.set(address, nil)
             return CloudSyncChannel()
         }
+        guard (200..<300).contains(status) else { throw Failure(status: status) }
+        let etag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
+        guard let channel = try? JSONDecoder.folioSync.decode(CloudSyncChannel.self, from: body) else {
+            // HTTP 200 can still be an error page or a truncated response.
+            // Keep the remote document intact and retry.
+            Self.cache.set(address, nil)
+            throw Failure(status: -1)
+        }
+        Self.cache.set(address, etag.map { (etag: $0, channel: channel) })
+        return channel
     }
-
-    private final class Counter: Sendable {
-        private let counts = Mutex<[URL: Int]>([:])
-        func get(_ url: URL) -> Int? { counts.withLock { $0[url] } }
-        func set(_ url: URL, _ value: Int) { counts.withLock { $0[url] = value } }
-    }
-    private static let unreadable = Counter()
 
     /// A file in a folder of the Folio folder on the server.
     struct Entry: Sendable, Equatable {

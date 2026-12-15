@@ -37,7 +37,7 @@ final class FolioNetworkStatus {
         NotificationCenter.default.addObserver(forName: .folioBackOnline, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 DownloadQueue.shared.resume()
-                FolioCloudSync.shared.requestSync(after: 1)
+                FolioCloudSync.shared.networkRestored()
                 FolioKoboSync.shared.requestSync(after: 2)
             }
         }
