@@ -18,6 +18,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.167",
+          "buildVersion": "168",
+          "date": "2026-12-15",
+          "localizedDescription": "Folio 1.0.167: safer sync and automatic Hardcover covers",
+          "downloadURL": "https://github.com/Alehaaaa/Folio/releases/download/ios-1.0.167-168/Folio-1.0.167-168.ipa",
+          "size": 12819526,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.166",
           "buildVersion": "167",
           "date": "2026-12-15",
