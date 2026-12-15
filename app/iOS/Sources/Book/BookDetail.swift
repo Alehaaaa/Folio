@@ -1737,14 +1737,21 @@ struct FolioMobileBookDetail: View {
     @MainActor
     private func updateEPUB(_ id: UUID) async {
         guard let remote, !busy else { return }
+        let session = hardcover.session
         busy = true
-        defer { busy = false }
+        defer {
+            if hardcover.session == session { busy = false }
+        }
         do {
             try await library.enrichEPUB(id, from: remote, edition: local?.hardcoverEditionID == nil ? nil : edition)
+            guard !Task.isCancelled, hardcover.session == session else { return }
             noticeIsError = false
             notice = "EPUB metadata and cover updated. Original saved in EPUB Backups."
-            await loadHardcoverData()
+            await HCPriority.$session.withValue(session) {
+                await loadHardcoverData(session: session)
+            }
         } catch {
+            guard !Task.isCancelled, hardcover.session == session else { return }
             showError(error.localizedDescription)
         }
     }
