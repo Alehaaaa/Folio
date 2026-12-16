@@ -358,8 +358,34 @@ final class FolioBookOverrides {
 /// the lift and blur, and scroll cancellation, so it never fights a scroll view,
 /// never sticks on screen, and works the same inside sheets.
 struct FolioCoverPreviewMenu: ViewModifier {
+    enum ArtworkKind {
+        case cover, authorPortrait
+
+        var liftShape: AnyShape {
+            switch self {
+            case .cover: AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            case .authorPortrait: AnyShape(Circle())
+            }
+        }
+
+        var shareTitle: String {
+            switch self {
+            case .cover: String(localized: "Cover")
+            case .authorPortrait: String(localized: "Author portrait")
+            }
+        }
+
+        var filename: String {
+            switch self {
+            case .cover: "Cover.jpg"
+            case .authorPortrait: "Author Portrait.jpg"
+            }
+        }
+    }
+
     let fileURL: URL?
     let remoteURL: URL?
+    var kind: ArtworkKind = .cover
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -368,7 +394,7 @@ struct FolioCoverPreviewMenu: ViewModifier {
         } else {
             #if os(iOS)
             content
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(.contextMenuPreview, kind.liftShape)
                 .contextMenu { actions } preview: {
                     FolioCoverPreview(fileURL: fileURL, remoteURL: remoteURL)
                 }
@@ -380,8 +406,8 @@ struct FolioCoverPreviewMenu: ViewModifier {
 
     @ViewBuilder
     private var actions: some View {
-        ShareLink(item: FolioCoverTransfer(fileURL: fileURL, remoteURL: remoteURL),
-                  preview: SharePreview("Cover")) {
+        ShareLink(item: FolioCoverTransfer(fileURL: fileURL, remoteURL: remoteURL, filename: kind.filename),
+                  preview: SharePreview(kind.shareTitle)) {
             Label("Share", systemImage: "square.and.arrow.up")
         }
         #if os(iOS)
@@ -449,6 +475,7 @@ struct FolioCoverPreview: View {
 struct FolioCoverTransfer: Transferable {
     let fileURL: URL?
     let remoteURL: URL?
+    let filename: String
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .jpeg) { cover in
@@ -456,11 +483,16 @@ struct FolioCoverTransfer: Transferable {
                   let data = image.jpegData(compressionQuality: 0.9) else { throw CocoaError(.fileReadUnknown) }
             return data
         }
-        .suggestedFileName("Cover.jpg")
+        .suggestedFileName { $0.filename }
     }
 }
 
 extension View {
+    /// Keep the original framing of the photo in the preview; only the lifted thumbnail is round.
+    func folioAuthorPortraitPeek(url: URL) -> some View {
+        modifier(FolioCoverPreviewMenu(fileURL: nil, remoteURL: url, kind: .authorPortrait))
+    }
+
     /// Hold to see the cover large, with Share and Copy underneath.
     func folioCoverPeek(fileURL: URL? = nil, remoteURL: URL?) -> some View {
         modifier(FolioCoverPreviewMenu(fileURL: fileURL, remoteURL: remoteURL))

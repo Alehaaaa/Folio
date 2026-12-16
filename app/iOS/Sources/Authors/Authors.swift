@@ -257,6 +257,7 @@ struct FolioAuthorPortrait: View {
     var size: CGFloat = 76
     /// Ahead of the covers loading at the same time, for the author page's own portrait.
     var urgent = false
+    var decorative = true
 
     private var initials: String {
         FolioAuthorNames.split(name).first.map { full in
@@ -277,7 +278,7 @@ struct FolioAuthorPortrait: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay { Circle().strokeBorder(FolioTheme.line, lineWidth: 0.8) }
-        .accessibilityHidden(true)
+        .accessibilityHidden(decorative)
     }
 }
 
@@ -549,9 +550,23 @@ struct FolioMobileAuthorView: View {
         }
     }
 
+    @ViewBuilder
+    private var headerPortrait: some View {
+        if let portraitURL {
+            FolioAuthorPortrait(name: name, url: portraitURL, size: 92, urgent: true, decorative: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Author portrait")
+                .accessibilityAddTraits(.isImage)
+                .accessibilityIdentifier("folio.authorPortrait")
+                .folioAuthorPortraitPeek(url: portraitURL)
+        } else {
+            FolioAuthorPortrait(name: name, url: nil, size: 92)
+        }
+    }
+
     private var header: some View {
         HStack(alignment: .center, spacing: 16) {
-            FolioAuthorPortrait(name: name, url: portraitURL, size: 92, urgent: true)
+            headerPortrait
             VStack(alignment: .leading, spacing: 8) {
                 Text(name)
                     .font(.system(size: 28, weight: .regular, design: .serif))
